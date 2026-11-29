@@ -1,6 +1,7 @@
 name: 🚀 StockSmart AI — Continuous Integration & Progressive Deployment
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main", "staging" ]
   pull_request:
@@ -48,7 +49,11 @@ jobs:
     name: Docker Multi-Stage Build & Registry Push
     needs: test-and-lint
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
+    outputs:
+      image_uri: ${{ steps.image_plan.outputs.image_uri }}
+      image_pushed: ${{ steps.image_plan.outputs.image_pushed }}
+      target_registry: ${{ steps.image_plan.outputs.target_registry }}
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -59,23 +64,68 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Check Container Registry Authentication
-        id: check_auth
+      - name: Determine Registry Authentication & Canonical Image URI
+        id: image_plan
         env:
-          REGISTRY_USER: ${{ secrets.REGISTRY_USERNAME }}
-          REGISTRY_PASS: ${{ secrets.REGISTRY_PASSWORD }}
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_KEY: ${{ secrets.GCP_SA_KEY }}
+          REG_USER: ${{ secrets.REGISTRY_USERNAME }}
+          REG_PASS: ${{ secrets.REGISTRY_PASSWORD }}
+          COMMIT_SHA: ${{ github.sha }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
-          if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_PASS" ]; then
-            echo "has_auth=true" >> $GITHUB_OUTPUT
-            echo "Container registry credentials found. Enabling Docker login and push."
+          echo "Evaluating available container registry credentials..."
+          
+          CAN_PUSH_GCR="false"
+          CAN_PUSH_CUSTOM="false"
+          TARGET_REGISTRY="none"
+          CANONICAL_IMAGE=""
+          
+          # 1. Determine Target Image Repository based on available credentials
+          if [ -n "$GCP_PROJECT" ] && [ -n "$GCP_KEY" ]; then
+            CAN_PUSH_GCR="true"
+            TARGET_REGISTRY="gcr"
+            CANONICAL_IMAGE="gcr.io/${GCP_PROJECT}/stocksmart-ai"
+            echo "Google Container Registry target selected: $CANONICAL_IMAGE"
+          elif [ -n "$REG_USER" ] && [ -n "$REG_PASS" ]; then
+            CAN_PUSH_CUSTOM="true"
+            TARGET_REGISTRY="custom"
+            CANONICAL_IMAGE="${REG_USER}/stocksmart-ai"
+            echo "Custom registry target selected: $CANONICAL_IMAGE"
           else
-            echo "has_auth=false" >> $GITHUB_OUTPUT
-            echo "REGISTRY_USERNAME / REGISTRY_PASSWORD not configured in repository secrets."
-            echo "Building Docker container image in local verification mode (push: false)."
+            TARGET_REGISTRY="none"
+            CANONICAL_IMAGE="stocksmartai/app"
+            echo "No push credentials configured. Using local image identifier: $CANONICAL_IMAGE"
           fi
 
-      - name: Log in to Google Container Registry (or DockerHub)
-        if: steps.check_auth.outputs.has_auth == 'true'
+          IMAGE_URI="${CANONICAL_IMAGE}:${COMMIT_SHA}"
+          IMAGE_REF="${CANONICAL_IMAGE}:${BRANCH_NAME}"
+
+          # 2. Determine whether image will actually be pushed
+          WILL_PUSH="false"
+          if [ "$CAN_PUSH_GCR" = "true" ] || [ "$CAN_PUSH_CUSTOM" = "true" ]; then
+            WILL_PUSH="true"
+          fi
+
+          echo "can_push_gcr=$CAN_PUSH_GCR" >> $GITHUB_OUTPUT
+          echo "can_push_custom=$CAN_PUSH_CUSTOM" >> $GITHUB_OUTPUT
+          echo "target_registry=$TARGET_REGISTRY" >> $GITHUB_OUTPUT
+          echo "canonical_image=$CANONICAL_IMAGE" >> $GITHUB_OUTPUT
+          echo "image_uri=$IMAGE_URI" >> $GITHUB_OUTPUT
+          echo "image_ref=$IMAGE_REF" >> $GITHUB_OUTPUT
+          echo "will_push=$WILL_PUSH" >> $GITHUB_OUTPUT
+          echo "image_pushed=$WILL_PUSH" >> $GITHUB_OUTPUT
+
+      - name: Log in to Google Container Registry (GCR)
+        if: steps.image_plan.outputs.can_push_gcr == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: gcr.io
+          username: _json_key
+          password: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Log in to Custom Container Registry (Docker Hub)
+        if: steps.image_plan.outputs.can_push_custom == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.REGISTRY_USERNAME }}
@@ -85,10 +135,11 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          push: ${{ steps.check_auth.outputs.has_auth == 'true' }}
+          push: ${{ steps.image_plan.outputs.will_push == 'true' }}
           tags: |
+            ${{ steps.image_plan.outputs.image_uri }}
+            ${{ steps.image_plan.outputs.image_ref }}
             stocksmartai/app:${{ github.sha }}
-            stocksmartai/app:${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -99,13 +150,9 @@ jobs:
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| **Base Dockerfile** | Multi-Stage Node:20-alpine (Builder + Runner) |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Image Tag** | \`stocksmartai/app:${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Target Branch** | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.check_auth.outputs.has_auth }}" = "true" ]; then
-            echo "| **Registry Push** | Pushed to Remote Registry |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| **Registry Push** | SKIPPED (Local Validation Mode: push=false) |" >> $GITHUB_STEP_SUMMARY
-          fi
+          echo "| **Canonical Image URI** | \`${{ steps.image_plan.outputs.image_uri }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Target Registry** | \`${{ steps.image_plan.outputs.target_registry }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Pushed to Remote** | \`${{ steps.image_plan.outputs.image_pushed }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
 
   # 🚀 Enterprise Blue-Green Deployment Stage
@@ -116,110 +163,207 @@ jobs:
     steps:
       - name: Determine Target Environment
         run: |
-          if [ "${{ github.ref_name }}" = "main" ]; then
-            echo "ENV=production" >> $GITHUB_ENV
-            echo "ACTIVE_COLOR=blue" >> $GITHUB_ENV
-            echo "STANDBY_COLOR=green" >> $GITHUB_ENV
-          else
+          if [ "${{ github.ref_name }}" = "staging" ]; then
             echo "ENV=staging" >> $GITHUB_ENV
             echo "ACTIVE_COLOR=staging" >> $GITHUB_ENV
             echo "STANDBY_COLOR=staging" >> $GITHUB_ENV
+          else
+            echo "ENV=production" >> $GITHUB_ENV
+            echo "ACTIVE_COLOR=blue" >> $GITHUB_ENV
+            echo "STANDBY_COLOR=green" >> $GITHUB_ENV
           fi
 
-      - name: Check Cloud Deployment Credentials
-        id: check_gcp
+      - name: Evaluate Deployment Prerequisites
+        id: check_deploy
         env:
           GCP_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
           GCP_KEY: ${{ secrets.GCP_SA_KEY }}
+          IMAGE_PUSHED: ${{ needs.build-and-push.outputs.image_pushed }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
         run: |
+          echo "Evaluating deployment readiness..."
+          echo "Image URI: $IMAGE_URI"
+          echo "Image Pushed flag: $IMAGE_PUSHED"
+
+          HAS_GCP="false"
           if [ -n "$GCP_PROJECT" ] && [ -n "$GCP_KEY" ]; then
-            echo "has_gcp=true" >> $GITHUB_OUTPUT
-            echo "GCP deployment credentials found. Enabling live Cloud Run deployment."
+            HAS_GCP="true"
+          fi
+
+          echo "has_gcp=$HAS_GCP" >> $GITHUB_OUTPUT
+          echo "image_pushed=$IMAGE_PUSHED" >> $GITHUB_OUTPUT
+
+          if [ "$HAS_GCP" = "true" ] && [ "$IMAGE_PUSHED" = "true" ]; then
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            echo "✅ Deployment prerequisites satisfied: Remote image pushed and GCP credentials present."
           else
-            echo "has_gcp=false" >> $GITHUB_OUTPUT
-            echo "Required GCP secrets (GCP_PROJECT_ID / GCP_SA_KEY) are not configured."
-            echo "Skipping live cloud deployment; running deployment verification gate."
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Deployment prerequisites NOT satisfied. Skipping remote deployment."
+            if [ "$IMAGE_PUSHED" != "true" ]; then
+              echo "   - Container image was not pushed to a remote registry."
+            fi
+            if [ "$HAS_GCP" != "true" ]; then
+              echo "   - GCP credentials (GCP_PROJECT_ID / GCP_SA_KEY) are not configured."
+            fi
           fi
 
       - name: Authenticate to Google Cloud
-        if: steps.check_gcp.outputs.has_gcp == 'true'
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
       - name: Set up Cloud SDK
-        if: steps.check_gcp.outputs.has_gcp == 'true'
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Deploy Standby Container (Live Cloud Run)
-        if: steps.check_gcp.outputs.has_gcp == 'true'
+      - name: Inspect Active Cloud Run Revision
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         env:
-          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
-          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
         run: |
-          echo "Deploying version ${{ github.sha }} to standby environment ($STANDBY_COLOR)..."
-          gcloud run deploy "$GCP_SERVICE-$STANDBY_COLOR" \
-            --image="gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }}" \
-            --region="$GCP_REGION" \
-            --no-traffic
+          REGION="${GCP_REGION:-asia-south1}"
+          SERVICE="${GCP_SERVICE:-stocksmart-ai}"
+          echo "Querying current active revision on Cloud Run service '$SERVICE' (region: $REGION)..."
+          
+          if gcloud run services describe "$SERVICE" --region="$REGION" >/dev/null 2>&1; then
+            PREV_REVISION=$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.traffic[0].revisionName)')
+            echo "Found active revision serving traffic: $PREV_REVISION"
+            echo "PREV_REVISION=$PREV_REVISION" >> $GITHUB_ENV
+          else
+            echo "Cloud Run service '$SERVICE' does not exist yet. This deployment will initialize it."
+            echo "PREV_REVISION=" >> $GITHUB_ENV
+          fi
 
-      - name: Perform Native Integrity & Smoke Tests on Standby (Live)
-        if: steps.check_gcp.outputs.has_gcp == 'true'
+      - name: Deploy Standby Revision (Cloud Run Service with Tag)
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         env:
-          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
-          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
         run: |
-          echo "Pinging healthcheck on standby service..."
-          STANDBY_URL=$(gcloud run services describe "$GCP_SERVICE-$STANDBY_COLOR" --region="$GCP_REGION" --format="value(status.url)")
-          curl -f "$STANDBY_URL/api/health" || exit 1
+          REGION="${GCP_REGION:-asia-south1}"
+          SERVICE="${GCP_SERVICE:-stocksmart-ai}"
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          REVISION_SUFFIX="${STANDBY_COLOR}-${SHORT_SHA}-${{ github.run_number }}"
+          
+          echo "Deploying image '$IMAGE_URI' to service '$SERVICE' with suffix '$REVISION_SUFFIX'..."
+          gcloud run deploy "$SERVICE" \
+            --image="$IMAGE_URI" \
+            --region="$REGION" \
+            --no-traffic \
+            --tag="$STANDBY_COLOR" \
+            --revision-suffix="$REVISION_SUFFIX" \
+            --port=3000
 
-      - name: Traffic Switchover (Live Flip)
-        if: steps.check_gcp.outputs.has_gcp == 'true'
+          DEPLOYED_REVISION=$(gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.latestCreatedRevisionName)")
+          echo "DEPLOYED_REVISION=$DEPLOYED_REVISION" >> $GITHUB_ENV
+          echo "Standby revision '$DEPLOYED_REVISION' deployed with tag '$STANDBY_COLOR' at 0% main traffic."
+
+      - name: Perform Native Integrity & Smoke Tests on Standby Route
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         env:
-          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
-          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
         run: |
-          echo "Redirecting 100% of production ingress traffic to $STANDBY_COLOR..."
-          gcloud run services update-traffic "$GCP_SERVICE" \
-            --region="$GCP_REGION" \
-            --to-revisions="$GCP_SERVICE-$STANDBY_COLOR=100"
+          REGION="${GCP_REGION:-asia-south1}"
+          SERVICE="${GCP_SERVICE:-stocksmart-ai}"
+          
+          echo "Discovering tagged URL for standby route '$STANDBY_COLOR' on service '$SERVICE'..."
+          TAG_URL=$(gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.traffic[?tag=='${STANDBY_COLOR}'].url)")
+          
+          if [ -z "$TAG_URL" ]; then
+            SERVICE_URL=$(gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.url)")
+            TAG_URL=$(echo "$SERVICE_URL" | sed "s|https://|https://${STANDBY_COLOR}---|")
+          fi
+          
+          echo "Standby route endpoint: $TAG_URL/api/health"
+          echo "Beginning health check polling (up to 8 attempts)..."
+          
+          HEALTH_PASSED=false
+          for i in {1..8}; do
+            RESPONSE=$(curl -s -f -m 5 "$TAG_URL/api/health" || echo "failed")
+            if echo "$RESPONSE" | grep -q '"status":"ok"'; then
+              echo "✅ Standby revision health check verified: HTTP 200 OK."
+              HEALTH_PASSED=true
+              break
+            fi
+            echo "Waiting for standby container to respond ($i/8)..."
+            sleep 4
+          done
 
-      - name: Report Deployment Status (Skipped Mode)
-        if: steps.check_gcp.outputs.has_gcp != 'true'
+          if [ "$HEALTH_PASSED" != "true" ]; then
+            echo "❌ Standby revision health check failed after 8 attempts."
+            exit 1
+          fi
+
+      - name: Traffic Switchover (Promote Standby Revision)
+        if: steps.check_deploy.outputs.should_deploy == 'true'
+        env:
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
         run: |
-          echo "::notice::Cloud deployment skipped: GCP_PROJECT_ID and/or GCP_SA_KEY secrets are not configured in repository."
-          echo "Live Standby Deployment: SKIPPED (Awaiting GCP secrets configuration)"
+          REGION="${GCP_REGION:-asia-south1}"
+          SERVICE="${GCP_SERVICE:-stocksmart-ai}"
+          echo "Redirecting 100% of production ingress traffic to verified revision '$DEPLOYED_REVISION' on service '$SERVICE'..."
+          gcloud run services update-traffic "$SERVICE" \
+            --region="$REGION" \
+            --to-revisions="$DEPLOYED_REVISION=100"
+          echo "Traffic switchover successful: 100% routed to '$DEPLOYED_REVISION'."
+
+      - name: Report Deployment Status (Skipped / Verification Mode)
+        if: steps.check_deploy.outputs.should_deploy != 'true'
+        run: |
+          echo "::notice::Cloud Run deployment skipped: Prerequisites not met (image_pushed=${{ steps.check_deploy.outputs.image_pushed }}, has_gcp=${{ steps.check_deploy.outputs.has_gcp }})."
+          echo "Live Standby Deployment: SKIPPED"
           echo "Live Health Check: SKIPPED"
           echo "Traffic Cutover: SKIPPED"
+          echo "To enable live deployments, configure GCP_PROJECT_ID and GCP_SA_KEY in repository secrets."
 
-      - name: Rollback Plan Validation
-        if: failure() && steps.check_gcp.outputs.has_gcp == 'true'
+      - name: Rollback Traffic on Failure
+        if: failure() && steps.check_deploy.outputs.should_deploy == 'true'
         env:
-          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
-          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
         run: |
-          echo "Smoke test failed! Automatically rolling back traffic to $ACTIVE_COLOR revision..."
-          gcloud run services update-traffic "$GCP_SERVICE" \
-            --region="$GCP_REGION" \
-            --to-revisions="$GCP_SERVICE-$ACTIVE_COLOR=100"
+          REGION="${GCP_REGION:-asia-south1}"
+          SERVICE="${GCP_SERVICE:-stocksmart-ai}"
+          echo "🚨 Standby verification or smoke test failed! Initiating rollback..."
+          if [ -n "$PREV_REVISION" ]; then
+            echo "Rolling back 100% traffic to previous healthy revision '$PREV_REVISION' on service '$SERVICE'..."
+            gcloud run services update-traffic "$SERVICE" \
+              --region="$REGION" \
+              --to-revisions="$PREV_REVISION=100"
+            echo "✅ Rollback to '$PREV_REVISION' complete."
+          else
+            echo "⚠️ No previous revision recorded. Skipping traffic rollback."
+          fi
 
       - name: Generate Deployment Summary
         if: always()
+        env:
+          SHOULD_DEPLOY: ${{ steps.check_deploy.outputs.should_deploy }}
+          IMAGE_PUSHED: ${{ steps.check_deploy.outputs.image_pushed }}
+          HAS_GCP: ${{ steps.check_deploy.outputs.has_gcp }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
         run: |
           echo "## 🚀 Progressive Blue-Green Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Environment** | \`${{ env.ENV }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Image Reference** | \`$IMAGE_URI\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Active Revision** | \`${{ env.ACTIVE_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Standby Deployment** | \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.check_gcp.outputs.has_gcp }}" = "true" ]; then
+          if [ "$SHOULD_DEPLOY" = "true" ]; then
             echo "| **Deployment Status** | **DEPLOYED (Live Cloud Run)** |" >> $GITHUB_STEP_SUMMARY
-            echo "| **Traffic Split** | 100% cutover to \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Split** | 100% cutover to \`${{ env.DEPLOYED_REVISION }}\` |" >> $GITHUB_STEP_SUMMARY
           else
-            echo "| **Deployment Status** | **SKIPPED (Missing GCP Secrets)** |" >> $GITHUB_STEP_SUMMARY
-            echo "| **Traffic Split** | None (Preserved existing traffic) |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Deployment Status** | **SKIPPED (Missing Credentials or Image Push)** |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Reason** | \`image_pushed=$IMAGE_PUSHED, has_gcp=$HAS_GCP\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Split** | Preserved existing traffic |" >> $GITHUB_STEP_SUMMARY
           fi
           echo "| **Pipeline Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
