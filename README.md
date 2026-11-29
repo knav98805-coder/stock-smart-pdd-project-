@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/ci.yml/badge.svg)](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/ci.yml)
 [![StockSmart CI](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/stocksmart-ci.yml/badge.svg)](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/stocksmart-ci.yml)
+[![Deployment](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/deploy.yml/badge.svg)](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 StockSmart AI is an enterprise-grade retail inventory intelligence, demand forecasting, smart expiry management, dynamic pricing, and hyperlocal commerce platform designed specifically for Kirana stores, grocery markets, supermarkets, dairy booths, and pharmacies.
