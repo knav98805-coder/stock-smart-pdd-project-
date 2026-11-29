@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
   # 🧪 Code Quality and Testing Stage
   test-and-lint:
+    name: Code Quality & Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
@@ -41,6 +45,7 @@ jobs:
 
   # 🐳 Containerization & Registry Storage Stage
   build-and-push:
+    name: Docker Multi-Stage Build & Registry Push
     needs: test-and-lint
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
@@ -56,14 +61,17 @@ jobs:
 
       - name: Check Container Registry Authentication
         id: check_auth
+        env:
+          REGISTRY_USER: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASS: ${{ secrets.REGISTRY_PASSWORD }}
         run: |
-          if [ -n "${{ secrets.REGISTRY_USERNAME }}" ] && [ -n "${{ secrets.REGISTRY_PASSWORD }}" ]; then
+          if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_PASS" ]; then
             echo "has_auth=true" >> $GITHUB_OUTPUT
             echo "Container registry credentials found. Enabling Docker login and push."
           else
             echo "has_auth=false" >> $GITHUB_OUTPUT
             echo "REGISTRY_USERNAME / REGISTRY_PASSWORD not configured in repository secrets."
-            echo "Building Docker container image in verification mode (push: false)."
+            echo "Building Docker container image in local verification mode (push: false)."
           fi
 
       - name: Log in to Google Container Registry (or DockerHub)
@@ -93,11 +101,16 @@ jobs:
           echo "| **Base Dockerfile** | Multi-Stage Node:20-alpine (Builder + Runner) |" >> $GITHUB_STEP_SUMMARY
           echo "| **Image Tag** | \`stocksmartai/app:${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Branch** | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Registry Push** | ${{ steps.check_auth.outputs.has_auth == 'true' && 'Pushed to Remote Registry' || 'Verified Local Multi-Stage Build (Simulated Mode)' }} |" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.check_auth.outputs.has_auth }}" = "true" ]; then
+            echo "| **Registry Push** | Pushed to Remote Registry |" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "| **Registry Push** | SKIPPED (Local Validation Mode: push=false) |" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "| **Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
 
   # 🚀 Enterprise Blue-Green Deployment Stage
   progressive-deploy:
+    name: Progressive Blue-Green Cloud Deployment
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
@@ -110,42 +123,88 @@ jobs:
           else
             echo "ENV=staging" >> $GITHUB_ENV
             echo "ACTIVE_COLOR=staging" >> $GITHUB_ENV
+            echo "STANDBY_COLOR=staging" >> $GITHUB_ENV
           fi
 
-      - name: Set up Cloud SDK (or AWS/K8s Credentials)
-        if: ${{ secrets.GCP_PROJECT_ID != '' }}
+      - name: Check Cloud Deployment Credentials
+        id: check_gcp
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_PROJECT" ] && [ -n "$GCP_KEY" ]; then
+            echo "has_gcp=true" >> $GITHUB_OUTPUT
+            echo "GCP deployment credentials found. Enabling live Cloud Run deployment."
+          else
+            echo "has_gcp=false" >> $GITHUB_OUTPUT
+            echo "Required GCP secrets (GCP_PROJECT_ID / GCP_SA_KEY) are not configured."
+            echo "Skipping live cloud deployment; running deployment verification gate."
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: steps.check_gcp.outputs.has_gcp == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Set up Cloud SDK
+        if: steps.check_gcp.outputs.has_gcp == 'true'
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Verify Cloud Infrastructure Mode
-        if: ${{ secrets.GCP_PROJECT_ID == '' }}
-        run: |
-          echo "GCP_PROJECT_ID secret not configured; running progressive blue-green deployment verification in simulated pipeline mode."
-
-      - name: Deploy Standby Container (Blue-Green Routing Isolation)
+      - name: Deploy Standby Container (Live Cloud Run)
+        if: steps.check_gcp.outputs.has_gcp == 'true'
+        env:
+          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
         run: |
           echo "Deploying version ${{ github.sha }} to standby environment ($STANDBY_COLOR)..."
-          # Simulated Deployment Step:
-          # gcloud run deploy stocksmartai-$STANDBY_COLOR --image=gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }} --no-traffic
-          echo "Standby container deployed successfully to $STANDBY_COLOR environment."
+          gcloud run deploy "$GCP_SERVICE-$STANDBY_COLOR" \
+            --image="gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }}" \
+            --region="$GCP_REGION" \
+            --no-traffic
 
-      - name: Perform Native Integrity & Smoke Tests on Standby
+      - name: Perform Native Integrity & Smoke Tests on Standby (Live)
+        if: steps.check_gcp.outputs.has_gcp == 'true'
+        env:
+          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
         run: |
           echo "Pinging healthcheck on standby service..."
-          # curl -f https://standby-stocksmartai.app/api/health || exit 1
-          echo "Standby service integrity check returned HTTP 200 OK."
+          STANDBY_URL=$(gcloud run services describe "$GCP_SERVICE-$STANDBY_COLOR" --region="$GCP_REGION" --format="value(status.url)")
+          curl -f "$STANDBY_URL/api/health" || exit 1
 
-      - name: Traffic Switchover (Flip DNS CNAME/VirtualService Router)
+      - name: Traffic Switchover (Live Flip)
+        if: steps.check_gcp.outputs.has_gcp == 'true'
+        env:
+          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
         run: |
           echo "Redirecting 100% of production ingress traffic to $STANDBY_COLOR..."
-          # gcloud run services update-traffic stocksmartai --to-revisions=stocksmartai-$STANDBY_COLOR=100
-          echo "Ingress traffic cutover complete: 100% routed to $STANDBY_COLOR."
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --region="$GCP_REGION" \
+            --to-revisions="$GCP_SERVICE-$STANDBY_COLOR=100"
+
+      - name: Report Deployment Status (Skipped Mode)
+        if: steps.check_gcp.outputs.has_gcp != 'true'
+        run: |
+          echo "::notice::Cloud deployment skipped: GCP_PROJECT_ID and/or GCP_SA_KEY secrets are not configured in repository."
+          echo "Live Standby Deployment: SKIPPED (Awaiting GCP secrets configuration)"
+          echo "Live Health Check: SKIPPED"
+          echo "Traffic Cutover: SKIPPED"
 
       - name: Rollback Plan Validation
-        if: failure()
+        if: failure() && steps.check_gcp.outputs.has_gcp == 'true'
+        env:
+          GCP_REGION: ${{ secrets.GCP_REGION || 'asia-south1' }}
+          GCP_SERVICE: ${{ secrets.GCP_SERVICE || 'stocksmart-ai' }}
         run: |
           echo "Smoke test failed! Automatically rolling back traffic to $ACTIVE_COLOR revision..."
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --region="$GCP_REGION" \
+            --to-revisions="$GCP_SERVICE-$ACTIVE_COLOR=100"
 
       - name: Generate Deployment Summary
         if: always()
@@ -156,5 +215,11 @@ jobs:
           echo "| **Target Environment** | \`${{ env.ENV }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Active Revision** | \`${{ env.ACTIVE_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Standby Deployment** | \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Traffic Split** | 100% cutover to \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Release Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.check_gcp.outputs.has_gcp }}" = "true" ]; then
+            echo "| **Deployment Status** | **DEPLOYED (Live Cloud Run)** |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Split** | 100% cutover to \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "| **Deployment Status** | **SKIPPED (Missing GCP Secrets)** |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Split** | None (Preserved existing traffic) |" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "| **Pipeline Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
