@@ -1,6 +1,6 @@
 import { Builder } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
-import config from '../config/selenium.config.js';
+import config from '../selenium.config.js';
 
 let driverInstance = null;
 
@@ -8,13 +8,24 @@ export async function createDriver() {
   const options = new chrome.Options();
 
   if (config.headless) {
-    options.addArguments('--headless=new');
+    options.addArguments(
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--window-size=1920,1080',
+      '--disable-extensions'
+    );
+  } else {
+    options.addArguments(
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--window-size=1920,1080'
+    );
   }
 
-  config.chromeOptions.forEach(arg => options.addArguments(arg));
-
   const driver = await new Builder()
-    .forBrowser(config.browser)
+    .forBrowser('chrome')
     .setChromeOptions(options)
     .build();
 
@@ -45,5 +56,3 @@ export async function quitDriver() {
     }
   }
 }
-
-export default { createDriver, getDriver, quitDriver };

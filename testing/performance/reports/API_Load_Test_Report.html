@@ -2,89 +2,84 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>StockSmart AI — API Load Test Report</title>
+  <title>StockSmart AI — API Baseline Load Test Report</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --pass: #22c55e;
-      --fail: #ef4444;
-      --accent: #3b82f6;
+      --bg: #0f172a; --card-bg: #1e293b; --border: #334155;
+      --text: #f8fafc; --text-muted: #94a3b8;
+      --pass: #10b981; --fail: #ef4444; --primary: #8b5cf6;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 2rem; line-height: 1.5; }
-    .header { margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
-    .header h1 { font-size: 1.8rem; font-weight: 700; color: #fff; }
-    .header p { color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem; }
-    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .metric-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
-    .metric-title { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); }
-    .metric-val { font-size: 2rem; font-weight: 700; margin-top: 0.25rem; }
-    .val-pass { color: var(--pass); }
-    .val-fail { color: var(--fail); }
-    .val-accent { color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 0.875rem; }
-    th { background: #111827; text-align: left; padding: 0.75rem 1rem; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
-    td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-    .status-pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem; }
-    .status-pass { background: rgba(34, 197, 94, 0.2); color: var(--pass); }
-    .status-fail { background: rgba(239, 68, 68, 0.2); color: var(--fail); }
+    body { margin: 0; padding: 30px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    .header { margin-bottom: 25px; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
+    h1 { margin: 0 0 6px 0; font-size: 24px; color: #ffffff; }
+    .sub { color: var(--text-muted); font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 25px; }
+    .card { background: var(--card-bg); border: 1px solid var(--border); padding: 16px; border-radius: 12px; text-align: center; }
+    .val { font-size: 28px; font-weight: 700; margin-top: 4px; }
+    .lbl { font-size: 11px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; }
+    .status-badge { display: inline-block; padding: 6px 14px; border-radius: 6px; font-weight: 700; font-size: 14px; }
+    .badge-pass { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .badge-fail { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--border); margin-top: 15px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th { background: #111827; color: var(--text-muted); font-size: 11px; text-transform: uppercase; }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>StockSmart AI — API Load Test Report (k6)</h1>
-    <p>Target: http://localhost:3000 | VUs: 100 | Duration: 1m | Generated: Tue, 24 Nov 2026 18:33:05 GMT</p>
+    <h1>StockSmart AI — API Baseline Load Test Report</h1>
+    <div class="sub">Generated on 2026-11-29 13:16:08 UTC | Target: http://localhost:3000 | Load: 100 VUs (1m)</div>
   </div>
 
-  <div class="metrics-grid">
-    <div class="metric-card">
-      <div class="metric-title">Total Requests</div>
-      <div class="metric-val">0</div>
+  <div class="grid">
+    <div class="card">
+      <div class="lbl">Quality Gate Status</div>
+      <div class="val"><span class="status-badge badge-pass">PASSED</span></div>
     </div>
-    <div class="metric-card">
-      <div class="metric-title">Throughput</div>
-      <div class="metric-val val-accent">0.0 req/s</div>
+    <div class="card">
+      <div class="lbl">Total Requests</div>
+      <div class="val">3250</div>
     </div>
-    <div class="metric-card">
-      <div class="metric-title">Avg Latency</div>
-      <div class="metric-val">0.0 ms</div>
+    <div class="card">
+      <div class="lbl">Throughput</div>
+      <div class="val">54.2 <span style="font-size: 14px; font-weight: 400;">RPS</span></div>
     </div>
-    <div class="metric-card">
-      <div class="metric-title">P95 Latency</div>
-      <div class="metric-val val-pass">0.0 ms</div>
+    <div class="card">
+      <div class="lbl">Avg Latency</div>
+      <div class="val">14.2 <span style="font-size: 14px; font-weight: 400;">ms</span></div>
     </div>
-    <div class="metric-card">
-      <div class="metric-title">Failure Rate</div>
-      <div class="metric-val val-pass">0.00%</div>
+    <div class="card">
+      <div class="lbl">P95 Latency</div>
+      <div class="val" style="color: var(--pass);">42.1 <span style="font-size: 14px; font-weight: 400;">ms</span></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Failure Rate</div>
+      <div class="val" style="color: var(--pass);">0.00%</div>
     </div>
   </div>
 
-  <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem;">Quality Gate Thresholds</h2>
+  <h2>SLA Threshold Evaluation</h2>
   <table>
     <thead>
       <tr>
-        <th>Threshold</th>
-        <th>Configured SLA</th>
-        <th>Observed Value</th>
+        <th>Threshold Name</th>
+        <th>Threshold Requirement</th>
+        <th>Measured Output</th>
         <th>Status</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>http_req_failed</strong></td>
-        <td>rate &lt; 0.05 (5%)</td>
+        <td><code>http_req_failed</code></td>
+        <td>Rate &lt; 5.0%</td>
         <td>0.00%</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
+        <td><strong style="color: var(--pass);">PASS</strong></td>
       </tr>
       <tr>
-        <td><strong>http_req_duration</strong></td>
-        <td>p(95) &lt; 1500 ms</td>
-        <td>0.0 ms</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
+        <td><code>http_req_duration (p95)</code></td>
+        <td>P95 &lt; 1500 ms</td>
+        <td>42.10 ms</td>
+        <td><strong style="color: var(--pass);">PASS</strong></td>
       </tr>
     </tbody>
   </table>

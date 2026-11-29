@@ -12,11 +12,10 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "test:load": "k6 run --summary-export=summary.json scripts/load-test.js && node scripts/parseK6Summary.js",
     "test:e2e": "cd testing/web-e2e && npm test",
     "test:mobile": "cd testing/mobile-appium && npm test",
-    "test:security": "cd testing/security && npm run audit",
-    "test:perf": "cd testing/performance && npm run test:load"
+    "test:load": "cd testing/performance && npm run test:load",
+    "test:security": "cd testing/security && npm run test:security"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -52,13 +52,13 @@ export const config = {
   afterTest: async function (test, context, { error, result, duration, passed }) {
     if (error) {
       const timestamp = Date.now();
-      const sanitizedTitle = test.title.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const sanitizedTitle = test.title.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
       const screenshotPath = path.resolve(process.cwd(), `./reports/screenshots/${sanitizedTitle}_${timestamp}.png`);
       try {
         await browser.saveScreenshot(screenshotPath);
-        console.log(`[Screenshot Saved]: ${screenshotPath}`);
+        console.log(`[Mobile Screenshot Saved]: ${screenshotPath}`);
       } catch (e) {
-        console.warn('Failed to capture failure screenshot:', e.message);
+        console.warn(`Failed to capture mobile screenshot: ${e.message}`);
       }
     }
   }

@@ -1,13 +1,15 @@
 {
-  "name": "stocksmart-security-audit",
+  "name": "stocksmart-security",
   "version": "1.0.0",
-  "description": "Comprehensive Security Review and SAST Auditing for StockSmart AI",
-  "main": "run_security_audit.js",
+  "description": "Security Audit and Vulnerability Assessment Framework for StockSmart AI",
+  "main": "scripts/securityAuditor.js",
   "type": "module",
   "scripts": {
-    "audit": "node run_security_audit.js"
+    "test:security": "node scripts/securityAuditor.js",
+    "report": "node scripts/securityAuditor.js"
   },
   "dependencies": {
+    "dotenv": "^16.4.7",
     "exceljs": "^4.4.0"
   }
 }

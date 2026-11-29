@@ -1,11 +1,12 @@
 {
   "name": "stocksmart-performance",
   "version": "1.0.0",
-  "description": "k6 Performance & Baseline Load Testing Suite for StockSmart AI",
-  "main": "parseK6Summary.js",
+  "description": "k6 Baseline Load and Performance Testing Framework for StockSmart AI",
+  "main": "load-test.js",
   "type": "module",
   "scripts": {
-    "test:load": "k6 run --summary-export=reports/summary.json load-test.js && node parseK6Summary.js"
+    "test:load": "k6 run --summary-export=reports/summary.json load-test.js && node parseK6Summary.js",
+    "report": "node parseK6Summary.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

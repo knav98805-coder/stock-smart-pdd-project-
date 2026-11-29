@@ -1,24 +1,25 @@
 import fs from 'fs';
 import path from 'path';
-import config from '../config/selenium.config.js';
+import config from '../selenium.config.js';
 
 export async function takeScreenshot(driver, testName) {
   try {
-    if (!fs.existsSync(config.paths.screenshots)) {
-      fs.mkdirSync(config.paths.screenshots, { recursive: true });
+    const dir = config.paths.screenshots;
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
 
-    const sanitized = testName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
-    const fileName = `${sanitized}_${Date.now()}.png`;
-    const filePath = path.join(config.paths.screenshots, fileName);
+    const timestamp = Date.now();
+    const sanitizedTitle = testName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
+    const filename = `${sanitizedTitle}_${timestamp}.png`;
+    const fullPath = path.join(dir, filename);
 
     const image = await driver.takeScreenshot();
-    fs.writeFileSync(filePath, image, 'base64');
-    return fileName;
-  } catch (err) {
-    console.warn(`[Screenshot Error]: Failed to capture screenshot for "${testName}":`, err.message);
+    fs.writeFileSync(fullPath, image, 'base64');
+    console.log(`[Screenshot Captured]: ${fullPath}`);
+    return filename;
+  } catch (error) {
+    console.warn(`[Screenshot Failed]: ${error.message}`);
     return null;
   }
 }
-
-export default { takeScreenshot };

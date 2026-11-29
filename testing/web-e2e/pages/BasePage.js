@@ -1,5 +1,5 @@
 import { By, until } from 'selenium-webdriver';
-import config from '../config/selenium.config.js';
+import config from '../selenium.config.js';
 
 export class BasePage {
   constructor(driver) {
@@ -55,13 +55,12 @@ export class BasePage {
     await this.driver.sleep(ms);
   }
 
-  async getBrowserLogs() {
+  async getConsoleErrors() {
     try {
-      return await this.driver.manage().logs().get('browser');
+      const logs = await this.driver.manage().logs().get('browser');
+      return logs.filter(entry => entry.level.name === 'SEVERE');
     } catch (e) {
       return [];
     }
   }
 }
-
-export default BasePage;

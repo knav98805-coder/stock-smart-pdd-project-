@@ -1,11 +1,11 @@
 import { getDriver, quitDriver } from '../../utils/driverFactory.js';
 import { LoginPage } from '../../pages/LoginPage.js';
-import { excelReporter } from '../../utils/excelReporter.js';
-import { generateHtmlReport } from '../../utils/htmlReportGenerator.js';
+import { excelReporter } from '../../reporters/excelReporter.js';
+import { generateHtmlReport } from '../../reporters/htmlReporter.js';
 import { takeScreenshot } from '../../utils/screenshotManager.js';
 import { expect } from 'chai';
 
-describe('Web E2E: Authentication Module', function () {
+describe('StockSmart Web E2E: Authentication Module', function () {
   this.timeout(60000);
   let driver;
   let loginPage;
@@ -23,7 +23,7 @@ describe('Web E2E: Authentication Module', function () {
 
   afterEach(async function () {
     const test = this.currentTest;
-    const duration = test.duration || 10;
+    const duration = test.duration || 15;
     let screenshotName = null;
 
     if (test.state === 'failed') {
@@ -35,9 +35,9 @@ describe('Web E2E: Authentication Module', function () {
       category: 'Authentication',
       module: 'Auth',
       scenario: test.title,
-      expected: 'Form behaves according to validation and navigation rules',
+      expected: 'Form behaves according to validation / navigation rules',
       actual: test.state === 'passed' ? 'Verified expected outcome' : (test.err?.message || 'Failed'),
-      status: test.state === 'passed' ? 'PASS' : 'FAIL',
+      status: test.state === 'passed' ? 'PASS' : (test.state === 'pending' ? 'SKIPPED' : 'FAIL'),
       duration: duration,
       error: test.err?.message || null,
       stack: test.err?.stack || null,

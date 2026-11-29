@@ -1,8 +1,8 @@
 {
   "name": "stocksmart-web-e2e",
   "version": "1.0.0",
-  "description": "Enterprise Selenium Web End-to-End Testing Framework for StockSmart AI",
-  "main": "config/selenium.config.js",
+  "description": "Comprehensive Selenium Web End-to-End Testing Framework for StockSmart AI",
+  "main": "selenium.config.js",
   "type": "module",
   "scripts": {
     "test": "mocha --timeout 60000 --exit \"tests/**/*.test.js\"",
@@ -13,10 +13,13 @@
     "test:pos": "mocha --timeout 60000 --exit \"tests/pos/**/*.test.js\"",
     "test:analytics": "mocha --timeout 60000 --exit \"tests/analytics/**/*.test.js\"",
     "test:ai": "mocha --timeout 60000 --exit \"tests/ai/**/*.test.js\"",
-    "test:regression": "mocha --timeout 60000 --exit \"tests/regression/**/*.test.js\""
+    "test:khata": "mocha --timeout 60000 --exit \"tests/khata/**/*.test.js\"",
+    "test:regression": "mocha --timeout 60000 --exit \"tests/regression/**/*.test.js\"",
+    "report": "node reporters/generateReports.js"
   },
   "dependencies": {
     "chai": "^5.2.0",
+    "chromedriver": "^133.0.0",
     "dotenv": "^16.4.7",
     "exceljs": "^4.4.0",
     "mocha": "^11.1.0",

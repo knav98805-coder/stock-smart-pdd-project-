@@ -1,29 +1,71 @@
-# StockSmart AI — Mobile Appium E2E Automation Framework
+# StockSmart AI — Appium Mobile E2E Automation Testing
 
-Automated End-to-End mobile testing framework for the StockSmart AI Android application (`com.stocksmart.app`) using Appium 2, WebdriverIO, UiAutomator2, Mocha, and ExcelJS.
+This directory contains the independent Appium 2.x + WebdriverIO mobile automation test suite for the StockSmart AI Android Application (`com.stocksmart.app`).
 
-## Features
-- **Android UiAutomator2 Driver:** Native Android view hierarchy introspection.
-- **Dual Reporting:** Generates `Appium_Mobile_Test_Report.xlsx` (8 worksheets) and `Appium_HTML_Report.html`.
-- **Failure Artifacts:** Automatic failure screenshot capturing and crash log extraction.
-- **Coverage:** Launch smoke, package verification, bottom navigation, barcode scanner modal, and permissions.
+---
 
-## Local Execution
-```bash
-cd testing/mobile-appium
+## Architecture
 
-# Install dependencies
-npm install
+- **Driver:** Appium 2.x with UiAutomator2 driver (`appium-uiautomator2-driver`)
+- **Client Runner:** WebdriverIO (v9.2) + Mocha
+- **Target App:** `com.stocksmart.app` (`com.stocksmart.app.MainActivity`)
+- **Reporting:** ExcelJS (multi-sheet workbook) + Responsive HTML Dashboard
+- **Artifacts:** `reports/Appium_Mobile_Test_Report.xlsx`, `reports/Appium_HTML_Report.html`
 
-# Start Appium server (in separate terminal)
-npx appium
+---
 
-# Execute test suite against running emulator or connected Android device
-npm test
+## Directory Structure
+
+```
+testing/mobile-appium/
+├── package.json              # Isolated dependencies
+├── config/
+│   └── wdio.conf.js          # Appium & emulator capabilities
+├── tests/                    # Mobile test suites
+│   ├── smoke.test.js
+│   └── mobile_suites.test.js
+├── reporters/                # Excel & HTML report generators
+├── reports/                  # Generated test evidence
+│   ├── Appium_Mobile_Test_Report.xlsx
+│   ├── Appium_HTML_Report.html
+│   └── screenshots/
+└── README.md
 ```
 
-## Generated Reports
-Reports are written to `reports/`:
-- `reports/Appium_Mobile_Test_Report.xlsx`
-- `reports/Appium_HTML_Report.html`
-- `reports/screenshots/`
+---
+
+## Execution Commands
+
+```bash
+# Install dependencies
+npm ci
+
+# Start local Appium server (if running standalone)
+npx appium
+
+# Execute all mobile tests
+npm test
+
+# Execute smoke test only
+npm run test:smoke
+
+# Generate reports from previous runs
+npm run report
+```
+
+---
+
+## Report Artifacts
+
+1. **`reports/Appium_Mobile_Test_Report.xlsx`**:
+   - Executive Summary
+   - Test Case Details
+   - Module-wise Analysis
+   - Device Information
+   - Execution Time Analysis
+   - Failed Test Details
+   - Crash and Error Analysis
+   - Pass/Fail Distribution
+
+2. **`reports/Appium_HTML_Report.html`**:
+   - Responsive mobile test execution dashboard with device information and pass distribution.

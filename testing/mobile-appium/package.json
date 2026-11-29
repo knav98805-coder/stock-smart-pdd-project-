@@ -8,9 +8,9 @@
     "test": "wdio run config/wdio.conf.js",
     "test:smoke": "SPEC=tests/smoke.test.js wdio run config/wdio.conf.js",
     "test:auth": "SPEC=tests/auth.test.js wdio run config/wdio.conf.js",
-    "test:inventory": "SPEC=tests/inventory.test.js wdio run config/wdio.conf.js",
     "test:pos": "SPEC=tests/pos.test.js wdio run config/wdio.conf.js",
-    "test:barcode": "SPEC=tests/barcode.test.js wdio run config/wdio.conf.js"
+    "test:scanner": "SPEC=tests/barcode_scanner.test.js wdio run config/wdio.conf.js",
+    "report": "node reporters/generateReports.js"
   },
   "dependencies": {
     "@wdio/appium-service": "^9.2.8",

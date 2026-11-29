@@ -1,32 +1,76 @@
-# StockSmart AI — Web E2E Testing Framework (Selenium WebDriver)
+# StockSmart AI — Web Selenium E2E Automation Testing
 
-Enterprise-grade End-to-End automation framework for StockSmart AI web application using Node.js, Selenium WebDriver, Mocha, Chai, and ExcelJS.
+This directory contains the independent Selenium WebDriver end-to-end automation test suite for the StockSmart AI Web Application.
 
-## Features
-- **Page Object Model (POM):** Decoupled locators and UI actions for high maintainability.
-- **Dual Reporting:** Generates comprehensive `Selenium_Test_Report.xlsx` (8 worksheets) and interactive `Selenium_HTML_Report.html`.
-- **Automatic Failure Artifacts:** Captures high-resolution failure screenshots and browser console logs.
-- **Multi-Module Coverage:** Authentication, Dashboard, Inventory, POS, Analytics, AI Features, and Regression.
+---
 
-## Running Tests Locally
+## Architecture
+
+- **Engine:** Selenium WebDriver (v4.29) + Chrome / ChromeDriver
+- **Runner:** Mocha (v11) with BDD syntax
+- **Assertions:** Chai (v5)
+- **Reporting:** ExcelJS (multi-sheet workbook) + Responsive HTML Dashboard
+- **Pattern:** Page Object Model (POM) with explicit synchronizations
+
+---
+
+## Directory Structure
+
+```
+testing/web-e2e/
+├── package.json              # Isolated dependencies
+├── selenium.config.js        # Environment & timeout configuration
+├── pages/                    # Page Object Model classes
+├── fixtures/                 # Test data fixtures
+├── reporters/                # Excel & HTML report generators
+├── reports/                  # Generated test evidence
+│   ├── Selenium_Test_Report.xlsx
+│   ├── Selenium_HTML_Report.html
+│   └── screenshots/
+├── tests/                    # Modular test suites
+│   ├── authentication/
+│   ├── dashboard/
+│   ├── inventory/
+│   ├── pos/
+│   ├── analytics/
+│   └── regression/
+└── utils/                    # Driver factory and screenshot manager
+```
+
+---
+
+## Execution Commands
+
 ```bash
-cd testing/web-e2e
-
 # Install dependencies
-npm install
+npm ci
 
-# Run all tests in headless Chrome
+# Run all tests in headless mode
 npm run test:headless
 
-# Run specific modules
+# Run specific module
 npm run test:auth
 npm run test:dashboard
 npm run test:inventory
 npm run test:pos
+
+# Generate reports from previous runs
+npm run report
 ```
 
-## Generated Reports
-Reports are written to `reports/`:
-- `reports/Selenium_Test_Report.xlsx` (8 worksheets: Executive Summary, Test Case Details, Module-wise Analysis, Pass/Fail Distribution, Execution Time Analysis, Defect Analysis, Failed Test Details, Browser and Environment Details)
-- `reports/Selenium_HTML_Report.html`
-- `reports/screenshots/`
+---
+
+## Report Artifacts
+
+1. **`reports/Selenium_Test_Report.xlsx`**:
+   - Executive Summary
+   - Test Case Details
+   - Module-wise Analysis
+   - Pass/Fail Distribution
+   - Execution Time Analysis
+   - Defect Analysis
+   - Failed Test Details
+   - Browser and Environment Details
+
+2. **`reports/Selenium_HTML_Report.html`**:
+   - Dark-mode responsive test execution dashboard with metrics and status breakdown.

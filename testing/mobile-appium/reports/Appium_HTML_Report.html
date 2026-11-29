@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>StockSmart AI — Appium Android Automation Report</title>
+  <title>StockSmart AI — Appium Mobile E2E Test Execution Report</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -10,144 +10,152 @@
       --border: #334155;
       --text: #f8fafc;
       --text-muted: #94a3b8;
-      --pass: #22c55e;
+      --pass: #10b981;
       --fail: #ef4444;
-      --accent: #3b82f6;
+      --skip: #f59e0b;
+      --primary: #38bdf8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 2rem; line-height: 1.5; }
-    .header { margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
-    .header h1 { font-size: 1.8rem; font-weight: 700; color: #fff; }
-    .header p { color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem; }
-    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .metric-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
-    .metric-title { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); }
-    .metric-val { font-size: 2rem; font-weight: 700; margin-top: 0.25rem; }
-    .val-pass { color: var(--pass); }
-    .val-fail { color: var(--fail); }
-    .val-accent { color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 0.875rem; }
-    th { background: #111827; text-align: left; padding: 0.75rem 1rem; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
-    td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-    .status-pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem; }
-    .status-pass { background: rgba(34, 197, 94, 0.2); color: var(--pass); }
-    .status-fail { background: rgba(239, 68, 68, 0.2); color: var(--fail); }
-    .screen-pill { background: rgba(59, 130, 246, 0.15); color: #93c5fd; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; }
-    .font-mono { font-family: monospace; }
-    .error-cell { max-width: 280px; word-break: break-word; color: #fca5a5; font-size: 0.8rem; }
+    body {
+      margin: 0;
+      padding: 30px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .header {
+      margin-bottom: 25px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 15px;
+    }
+    h1 { margin: 0 0 8px 0; font-size: 24px; color: #ffffff; }
+    .sub { color: var(--text-muted); font-size: 13px; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 25px;
+    }
+    .metric-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .metric-val {
+      font-size: 28px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .categories-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 25px;
+    }
+    .cat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 12px 16px;
+      border-radius: 8px;
+    }
+    .cat-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+    .cat-stats { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+    .bar-container { background: #334155; height: 6px; border-radius: 3px; overflow: hidden; }
+    .bar-fill { background: var(--pass); height: 100%; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card-bg);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    th {
+      background: #111827;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-pass { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .badge-fail { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge-skip { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .err-text { color: #f87171; font-family: monospace; font-size: 11px; }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>StockSmart AI — Appium Android Automation Report</h1>
-    <p>Target App: com.stocksmart.app | Automation: UiAutomator2 | Generated: Tue, 24 Nov 2026 18:33:45 GMT</p>
+    <h1>StockSmart AI — Appium Mobile E2E Test Execution Report</h1>
+    <div class="sub">Generated on Sun, 29 Nov 2026 13:16:58 GMT | Android Native (com.stocksmart.app)</div>
   </div>
 
-  <div class="metrics-grid">
+  <div class="summary-grid">
     <div class="metric-card">
-      <div class="metric-title">Total Tests</div>
-      <div class="metric-val">6</div>
+      <div class="metric-label">Total Tests</div>
+      <div class="metric-val">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Passed</div>
-      <div class="metric-val val-pass">6</div>
+      <div class="metric-label">Passed</div>
+      <div class="metric-val" style="color: var(--pass);">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Failed</div>
-      <div class="metric-val val-fail">0</div>
+      <div class="metric-label">Failed</div>
+      <div class="metric-val" style="color: var(--fail);">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Pass Rate</div>
-      <div class="metric-val val-pass">100.0%</div>
+      <div class="metric-label">Skipped / Blocked</div>
+      <div class="metric-val" style="color: var(--skip);">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Duration</div>
-      <div class="metric-val val-accent">12.60s</div>
+      <div class="metric-label">Pass Percentage</div>
+      <div class="metric-val" style="color: var(--pass);">0%</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Total Duration</div>
+      <div class="metric-val">0.0s</div>
     </div>
   </div>
 
-  <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem;">Execution Details</h2>
+  <h2 style="font-size: 16px; margin: 20px 0 10px;">Mobile Module-wise Pass Rates</h2>
+  <div class="categories-grid">
+    
+  </div>
+
+  <h2 style="font-size: 16px; margin: 20px 0 10px;">Mobile Test Execution Log</h2>
   <table>
     <thead>
       <tr>
         <th>Test ID</th>
+        <th>Category</th>
         <th>Screen</th>
-        <th>Test Scenario</th>
-        <th>Expected Result</th>
-        <th>Actual Result</th>
+        <th>Scenario</th>
         <th>Status</th>
         <th>Duration</th>
-        <th>Error Details</th>
+        <th>Defect / Error</th>
       </tr>
     </thead>
     <tbody>
       
-      <tr>
-        <td class="font-mono">MOB-001</td>
-        <td><span class="screen-pill">Root / Splash</span></td>
-        <td><strong>Application cold launch and Android package identity verification</strong></td>
-        <td>App launches to foreground, package matches com.stocksmart.app</td>
-        <td>App launched and verified package com.stocksmart.app</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>3200 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
-      <tr>
-        <td class="font-mono">MOB-002</td>
-        <td><span class="screen-pill">DashboardScreen</span></td>
-        <td><strong>Verify bottom navigation tabs mount on home dashboard</strong></td>
-        <td>POS, Inventory, AI Demand, and More tabs are visible and clickable</td>
-        <td>Bottom navigation tabs rendered correctly</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>1450 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
-      <tr>
-        <td class="font-mono">MOB-003</td>
-        <td><span class="screen-pill">BarcodeScannerScreen</span></td>
-        <td><strong>Verify camera scanner overlay and permission handling</strong></td>
-        <td>Camera viewfinder renders with scanning reticle and flash toggle</td>
-        <td>Camera viewfinder rendered and reticle visible</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>2100 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
-      <tr>
-        <td class="font-mono">MOB-004</td>
-        <td><span class="screen-pill">POSScreen</span></td>
-        <td><strong>Item manual barcode lookup and cart addition</strong></td>
-        <td>SKU entry adds item to mobile checkout cart with recalculated total</td>
-        <td>Item added and total updated accurately</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>1800 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
-      <tr>
-        <td class="font-mono">MOB-005</td>
-        <td><span class="screen-pill">InventoryScreen</span></td>
-        <td><strong>Browse local inventory catalog and verify stock badges</strong></td>
-        <td>Products display with stock count, reorder alerts, and expiry flags</td>
-        <td>Catalog loaded with valid stock levels</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>1650 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
-      <tr>
-        <td class="font-mono">MOB-006</td>
-        <td><span class="screen-pill">AIDemandScreen</span></td>
-        <td><strong>Load AI demand forecast curve and seasonal trends</strong></td>
-        <td>Demand curve graph renders with predicted Kirana reorder quantities</td>
-        <td>Forecast graph rendered successfully</td>
-        <td><span class="status-pill status-pass">PASS</span></td>
-        <td>2400 ms</td>
-        <td class="error-cell">-</td>
-      </tr>
-    
     </tbody>
   </table>
 </body>

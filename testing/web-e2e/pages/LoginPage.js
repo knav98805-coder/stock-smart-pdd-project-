@@ -4,14 +4,14 @@ import { BasePage } from './BasePage.js';
 export class LoginPage extends BasePage {
   constructor(driver) {
     super(driver);
-    this.emailInput = By.css('input#email');
-    this.passwordInput = By.css('input#password');
+    this.emailInput = By.css('input#email, input[type="email"]');
+    this.passwordInput = By.css('input#password, input[type="password"]');
     this.submitBtn = By.css('button[type="submit"]');
-    this.forgotPasswordBtn = By.xpath("//button[contains(., 'Forgot your password?')]");
-    this.signupLink = By.xpath("//button[contains(., 'Sign up')]");
-    this.backToLoginBtn = By.xpath("//button[contains(., 'Back to Sign In')]");
-    this.signupSignInLink = By.xpath("//button[contains(., 'Sign in')]");
-    this.errorBanner = By.css('.bg-rose-50 p, .border-rose-100 p, [role="alert"]');
+    this.forgotPasswordBtn = By.xpath("//button[contains(text(), 'Forgot your password?')]");
+    this.signupLink = By.xpath("//p[contains(text(), \"Don't have an account?\")]//button[contains(text(), 'Sign up')]");
+    this.backToLoginBtn = By.xpath("//button[contains(text(), 'Back to Sign In')]");
+    this.signupSignInLink = By.xpath("//p[contains(text(), 'Already have an account?')]//button[contains(text(), 'Sign in')]");
+    this.errorBanner = By.css('.bg-rose-50 p, .text-rose-600, .text-red-500');
     this.formHeader = By.css('h2');
   }
 
@@ -32,7 +32,7 @@ export class LoginPage extends BasePage {
       await passElem.sendKeys(password);
     }
 
-    // Disable browser-native form validation (novalidate) on the parent form to test app-level validations
+    // Disable HTML5 native novalidate to test application-level validation
     await this.executeScript("document.querySelector('form')?.setAttribute('novalidate', 'true');");
     
     const submitBtnElem = await this.waitForElementVisible(this.submitBtn);
@@ -63,5 +63,3 @@ export class LoginPage extends BasePage {
     return await this.isElementPresent(this.signupSignInLink, 5000);
   }
 }
-
-export default LoginPage;
