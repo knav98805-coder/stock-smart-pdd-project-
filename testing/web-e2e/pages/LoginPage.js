@@ -7,10 +7,10 @@ export class LoginPage extends BasePage {
     this.emailInput = By.css('input#email');
     this.passwordInput = By.css('input#password');
     this.submitBtn = By.css('button[type="submit"]');
-    this.forgotPasswordBtn = By.xpath("//button[contains(text(), 'Forgot your password?')]");
-    this.signupLink = By.xpath("//p[contains(text(), \"Don't have an account?\")]//button[contains(text(), 'Sign up')]");
-    this.backToLoginBtn = By.xpath("//button[contains(text(), 'Back to Sign In')]");
-    this.signupSignInLink = By.xpath("//p[contains(text(), 'Already have an account?')]//button[contains(text(), 'Sign in')]");
+    this.forgotPasswordBtn = By.xpath("//button[contains(., 'Forgot your password?')]");
+    this.signupLink = By.xpath("//button[contains(., 'Sign up')]");
+    this.backToLoginBtn = By.xpath("//button[contains(., 'Back to Sign In')]");
+    this.signupSignInLink = By.xpath("//button[contains(., 'Sign in')]");
     this.errorBanner = By.css('.bg-rose-50 p, .border-rose-100 p, [role="alert"]');
     this.formHeader = By.css('h2');
   }
