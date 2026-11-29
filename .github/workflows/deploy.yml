@@ -51,7 +51,6 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
     outputs:
-      image_uri: ${{ steps.image_plan.outputs.image_uri }}
       image_pushed: ${{ steps.image_plan.outputs.image_pushed }}
       target_registry: ${{ steps.image_plan.outputs.target_registry }}
     steps:
@@ -178,11 +177,22 @@ jobs:
         env:
           GCP_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
           GCP_KEY: ${{ secrets.GCP_SA_KEY }}
+          REG_USER: ${{ secrets.REGISTRY_USERNAME }}
           IMAGE_PUSHED: ${{ needs.build-and-push.outputs.image_pushed }}
-          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           echo "Evaluating deployment readiness..."
-          echo "Image URI: $IMAGE_URI"
+          
+          # Derive canonical image URI directly within the job to prevent secret-masking suppression
+          if [ -n "$GCP_PROJECT" ]; then
+            IMAGE_URI="gcr.io/${GCP_PROJECT}/stocksmart-ai:${COMMIT_SHA}"
+          elif [ -n "$REG_USER" ]; then
+            IMAGE_URI="${REG_USER}/stocksmart-ai:${COMMIT_SHA}"
+          else
+            IMAGE_URI="stocksmartai/app:${COMMIT_SHA}"
+          fi
+          echo "IMAGE_URI=$IMAGE_URI" >> $GITHUB_ENV
+          echo "Resolved image URI for deployment: $IMAGE_URI"
           echo "Image Pushed flag: $IMAGE_PUSHED"
 
           HAS_GCP="false"
@@ -244,7 +254,6 @@ jobs:
         env:
           GCP_REGION: ${{ secrets.GCP_REGION }}
           GCP_SERVICE: ${{ secrets.GCP_SERVICE }}
-          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
         run: |
           REGION="${GCP_REGION:-asia-south1}"
           SERVICE="${GCP_SERVICE:-stocksmart-ai}"
@@ -349,7 +358,6 @@ jobs:
           SHOULD_DEPLOY: ${{ steps.check_deploy.outputs.should_deploy }}
           IMAGE_PUSHED: ${{ steps.check_deploy.outputs.image_pushed }}
           HAS_GCP: ${{ steps.check_deploy.outputs.has_gcp }}
-          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
         run: |
           echo "## 🚀 Progressive Blue-Green Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
