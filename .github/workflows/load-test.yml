@@ -9,13 +9,8 @@ on:
         default: 'http://localhost:3000'
   push:
     branches: [main]
-    paths:
-      - 'api/**'
-      - 'server.ts'
-      - 'testing/performance/**'
-      - 'scripts/load-test.js'
-      - 'scripts/parseK6Summary.js'
-      - '.github/workflows/load-test.yml'
+  pull_request:
+    branches: [main]
 
 jobs:
   load-test:

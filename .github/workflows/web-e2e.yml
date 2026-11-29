@@ -9,12 +9,6 @@ on:
         default: 'http://localhost:3000'
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'server.ts'
-      - 'testing/web-e2e/**'
-      - 'BrainBattleE2E/**'
-      - '.github/workflows/web-e2e.yml'
   pull_request:
     branches: [main]
 

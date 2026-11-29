@@ -4,13 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'package.json'
-      - 'package-lock.json'
-      - 'server.ts'
-      - 'supabase/**'
-      - 'testing/security/**'
-      - '.github/workflows/security-review.yml'
   pull_request:
     branches: [main]
 

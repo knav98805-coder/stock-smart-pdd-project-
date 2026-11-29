@@ -4,11 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'mobile/**'
-      - 'testing/mobile-appium/**'
-      - 'BrainBattleAppium/**'
-      - '.github/workflows/android-e2e.yml'
   pull_request:
     branches: [main]
 
