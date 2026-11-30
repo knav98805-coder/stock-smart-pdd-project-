@@ -8,9 +8,24 @@ import { resolveDistPath, createApp, setupStaticOrVite } from '../../../../serve
 describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
   let server: Server;
   let baseUrl: string;
+  let createdMockDist = false;
 
   beforeAll(async () => {
-    // Ensure NODE_ENV is set to production for static resolution
+    // If running in a clean checkout before 'npm run build', self-provision a minimal fixture
+    const distDir = path.resolve(process.cwd(), 'dist');
+    const indexHtml = path.resolve(distDir, 'index.html');
+    const assetsDir = path.resolve(distDir, 'assets');
+
+    if (!fs.existsSync(indexHtml) || !fs.existsSync(assetsDir)) {
+      fs.mkdirSync(assetsDir, { recursive: true });
+      if (!fs.existsSync(indexHtml)) {
+        fs.writeFileSync(indexHtml, '<!doctype html><html><body><div id="root">StockSmart Test</div></body></html>');
+      }
+      fs.writeFileSync(path.resolve(assetsDir, 'test-asset.js'), 'console.log("asset");');
+      createdMockDist = true;
+    }
+
+    // Set NODE_ENV to production for static resolution
     const originalNodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
 
@@ -31,6 +46,13 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
   afterAll(async () => {
     if (server) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    if (createdMockDist) {
+      try {
+        fs.rmSync(path.resolve(process.cwd(), 'dist'), { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup error in test
+      }
     }
   });
 
