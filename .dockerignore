@@ -1,0 +1,36 @@
+# Dependencies (installed deterministically inside container builder)
+node_modules
+npm-debug.log*
+
+# Git and CI metadata
+.git
+.gitignore
+.github
+
+# Local environment files and secrets (STRICT SECURITY GUARD)
+.env
+.env.*
+*.env
+*.env.*
+!*.env.example
+
+# Test suites, automation harnesses and generated reports
+testing
+mobile
+BrainBattleAppium
+BrainBattleE2E
+coverage
+playwright-report
+test-results
+
+# Build outputs and local caches
+dist
+build
+.cache
+.turbo
+.vercel
+
+# Local log files and OS artifacts
+*.log
+.DS_Store
+Thumbs.db

@@ -1,6 +1,6 @@
 # Multi-stage build for optimal production image size and security
 # Stage 1: Build static web assets and compile CJS backend
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Copy package descriptors first to maximize layer caching
@@ -14,7 +14,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Clean production runtime image
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -25,7 +25,7 @@ RUN npm ci --only=production
 # Copy compiled build assets from previous stage
 COPY --from=builder /app/dist ./dist
 
-# Expose port 3000 (required by Cloud Run reverse proxy ingress)
+# Expose default application port
 EXPOSE 3000
 
 # Run as non-root user for enhanced runtime security

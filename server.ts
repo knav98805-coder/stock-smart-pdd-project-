@@ -71,9 +71,49 @@ async function startServer() {
     }
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`[Phase 3] Server running on port ${port} - Mock data removed`);
   });
+
+  // Graceful shutdown handling for container orchestrators (Render / Cloud Run)
+  let isShuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Lifecycle] Received ${signal}. Initiating graceful shutdown...`);
+
+    // Stop accepting new connections
+    server.close((err) => {
+      if (err) {
+        console.error('[Lifecycle] Error closing HTTP server:', err);
+        process.exit(1);
+      }
+      console.log('[Lifecycle] All HTTP connections closed. Process terminating safely.');
+      process.exit(0);
+    });
+
+    // Close idle keep-alive connections immediately so they don't delay shutdown,
+    // while permitting active in-flight requests to complete.
+    if (typeof server.closeIdleConnections === 'function') {
+      server.closeIdleConnections();
+    }
+
+    // Enforce bounded shutdown period (10 seconds)
+    const forceExitTimeout = setTimeout(() => {
+      console.warn('[Lifecycle] Graceful shutdown timeout (10s) reached. Forcing connection termination.');
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+      process.exit(1);
+    }, 10000);
+
+    if (forceExitTimeout.unref) {
+      forceExitTimeout.unref();
+    }
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer().catch(err => {

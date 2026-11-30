@@ -20,4 +20,40 @@ describe('Phase 19 Deployment & Release Certification Tests', () => {
     expect(pkg.scripts.build).toContain('vite build');
     expect(pkg.scripts.start).toContain('node dist/server.cjs');
   });
+
+  it('should verify Dockerfile uses Node 24 alpine runtime with non-root security', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const dockerfilePath = path.resolve(__dirname, '../../../../Dockerfile');
+    const dockerfile = fs.readFileSync(dockerfilePath, 'utf-8');
+    expect(dockerfile).toContain('FROM node:24-alpine AS builder');
+    expect(dockerfile).toContain('FROM node:24-alpine AS runner');
+    expect(dockerfile).toContain('USER node');
+  });
+
+  it('should verify .dockerignore excludes sensitive files and bloated contexts', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const dockerignorePath = path.resolve(__dirname, '../../../../.dockerignore');
+    const dockerignore = fs.readFileSync(dockerignorePath, 'utf-8');
+    expect(dockerignore).toContain('.env');
+    expect(dockerignore).toContain('node_modules');
+  });
+
+  it('should verify Express server implements bounded graceful shutdown with connection draining', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const serverPath = path.resolve(__dirname, '../../../../server.ts');
+    const serverCode = fs.readFileSync(serverPath, 'utf-8');
+
+    // Verify SIGTERM and SIGINT listeners
+    expect(serverCode).toContain("process.on('SIGTERM'");
+    expect(serverCode).toContain("process.on('SIGINT'");
+
+    // Verify connection management and timeout
+    expect(serverCode).toContain('server.close(');
+    expect(serverCode).toContain('closeIdleConnections');
+    expect(serverCode).toContain('closeAllConnections');
+    expect(serverCode).toContain('10000'); // 10s timeout
+  });
 });
