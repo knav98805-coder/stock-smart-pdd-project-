@@ -105,23 +105,30 @@
 
 ## 7. Render Service Status
 
-- **Service Status:** **BLOCKED (Awaiting User Creation via Render Dashboard)**
-- **Reason:** Programmatic CLI/API access to Render is unavailable without personal credentials/MFA. Service creation requires manual action in the Render dashboard.
+- **Service Status:** **SERVICE CREATED (Awaiting Assigned Service URL)**
+- **Verification Details:** The user has created the Web Service on Render. Since Render assigns uniquely generated domain names when standard names are taken, the exact assigned domain (e.g. `https://<service-name>.onrender.com`) is required to initiate live probe execution.
+- **Probe Check:** Tested candidate `stocksmart-ai.onrender.com`, which returned an unrelated external backend (`{"success":true,"message":"Inventory AI Backend is running!"}`), confirming Render provisioned a unique or custom name for this project.
 
 ---
 
 ## 8. Actual Production URL
 
-- **URL:** `PENDING PROVISIONING`
-- **Placeholder Format:** `https://<service-name>.onrender.com`
-- **Status:** **NOT TESTED** (Awaiting service creation)
+- **Assigned URL:** `AWAITING USER INPUT`
+- **Probe Status:** **BLOCKED** until the user pastes the assigned Render Web Service URL.
+- **Verification Readiness:** Automated test scripts (`curl`, route fallback, `/api/health`, asset integrity) are staged and ready to fire as soon as the domain is provided.
 
 ---
 
-## 9. Supabase Configuration Status
+## 9. Supabase Configuration & Live Connectivity Status
 
-- **Status:** **PENDING APPROVAL**
-- **Action Required:** Once Render assigns the public URL (e.g., `https://stocksmart-ai.onrender.com`), update **Supabase Dashboard -> Authentication -> URL Configuration**:
+- **Project Ref:** `dsshzxopmfxzzihhiopi`
+- **Live Endpoint:** `https://dsshzxopmfxzzihhiopi.supabase.co`
+- **Live Health Probe (`/auth/v1/settings`):** **PASS (HTTP 200)**
+  - External Providers: `Email: true`, `Google: true`
+  - Security Enforcements: `mailer_autoconfirm: false` (Zero unauthorized bypass)
+- **Live RLS Protection Probe (`/rest/v1/products`):** **PASS (HTTP 401 / Error 42501)**
+  - Permission correctly denied for anonymous unauthenticated access. Row Level Security is active and enforcing zero-trust boundaries.
+- **Action Required Once URL is Provided:** Update **Supabase Dashboard -> Authentication -> URL Configuration**:
   - **Site URL:** `https://<your-service-name>.onrender.com`
   - **Redirect URLs (Allow list):**
     - `https://<your-service-name>.onrender.com/**`
