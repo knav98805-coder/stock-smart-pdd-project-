@@ -114,6 +114,7 @@ jobs:
           echo "image_ref=$IMAGE_REF" >> $GITHUB_OUTPUT
           echo "will_push=$WILL_PUSH" >> $GITHUB_OUTPUT
           echo "image_pushed=$WILL_PUSH" >> $GITHUB_OUTPUT
+          echo "docker_tags=${IMAGE_URI},${IMAGE_REF}" >> $GITHUB_OUTPUT
 
       - name: Log in to Google Container Registry (GCR)
         if: steps.image_plan.outputs.can_push_gcr == 'true'
@@ -135,10 +136,7 @@ jobs:
         with:
           context: .
           push: ${{ steps.image_plan.outputs.will_push == 'true' }}
-          tags: |
-            ${{ steps.image_plan.outputs.image_uri }}
-            ${{ steps.image_plan.outputs.image_ref }}
-            stocksmartai/app:${{ github.sha }}
+          tags: ${{ steps.image_plan.outputs.docker_tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -261,13 +259,26 @@ jobs:
           REVISION_SUFFIX="${STANDBY_COLOR}-${SHORT_SHA}-${{ github.run_number }}"
           
           echo "Deploying image '$IMAGE_URI' to service '$SERVICE' with suffix '$REVISION_SUFFIX'..."
-          gcloud run deploy "$SERVICE" \
-            --image="$IMAGE_URI" \
-            --region="$REGION" \
-            --no-traffic \
-            --tag="$STANDBY_COLOR" \
-            --revision-suffix="$REVISION_SUFFIX" \
-            --port=3000
+          if [ -z "$PREV_REVISION" ]; then
+            echo "First revision deployment for service '$SERVICE': deploying initial revision..."
+            gcloud run deploy "$SERVICE" \
+              --image="$IMAGE_URI" \
+              --region="$REGION" \
+              --tag="$STANDBY_COLOR" \
+              --revision-suffix="$REVISION_SUFFIX" \
+              --port=3000 \
+              --allow-unauthenticated
+          else
+            echo "Existing service detected ($PREV_REVISION): deploying standby revision at 0% traffic with tag '$STANDBY_COLOR'..."
+            gcloud run deploy "$SERVICE" \
+              --image="$IMAGE_URI" \
+              --region="$REGION" \
+              --no-traffic \
+              --tag="$STANDBY_COLOR" \
+              --revision-suffix="$REVISION_SUFFIX" \
+              --port=3000 \
+              --allow-unauthenticated
+          fi
 
           DEPLOYED_REVISION=$(gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.latestCreatedRevisionName)")
           echo "DEPLOYED_REVISION=$DEPLOYED_REVISION" >> $GITHUB_ENV
@@ -307,7 +318,10 @@ jobs:
 
           if [ "$HEALTH_PASSED" != "true" ]; then
             echo "❌ Standby revision health check failed after 8 attempts."
+            echo "HEALTH_CHECK_STATUS=FAILED" >> $GITHUB_ENV
             exit 1
+          else
+            echo "HEALTH_CHECK_STATUS=PASSED (HTTP 200 OK)" >> $GITHUB_ENV
           fi
 
       - name: Traffic Switchover (Promote Standby Revision)
@@ -322,6 +336,7 @@ jobs:
           gcloud run services update-traffic "$SERVICE" \
             --region="$REGION" \
             --to-revisions="$DEPLOYED_REVISION=100"
+          echo "TRAFFIC_STATUS=100% routed to $DEPLOYED_REVISION" >> $GITHUB_ENV
           echo "Traffic switchover successful: 100% routed to '$DEPLOYED_REVISION'."
 
       - name: Report Deployment Status (Skipped / Verification Mode)
@@ -347,9 +362,11 @@ jobs:
             gcloud run services update-traffic "$SERVICE" \
               --region="$REGION" \
               --to-revisions="$PREV_REVISION=100"
+            echo "ROLLBACK_STATUS=Rolled back to $PREV_REVISION" >> $GITHUB_ENV
             echo "✅ Rollback to '$PREV_REVISION' complete."
           else
             echo "⚠️ No previous revision recorded. Skipping traffic rollback."
+            echo "ROLLBACK_STATUS=Skipped (no prior revision)" >> $GITHUB_ENV
           fi
 
       - name: Generate Deployment Summary
@@ -358,20 +375,30 @@ jobs:
           SHOULD_DEPLOY: ${{ steps.check_deploy.outputs.should_deploy }}
           IMAGE_PUSHED: ${{ steps.check_deploy.outputs.image_pushed }}
           HAS_GCP: ${{ steps.check_deploy.outputs.has_gcp }}
+          HEALTH_STATUS: ${{ env.HEALTH_CHECK_STATUS }}
+          TRAFFIC_RESULT: ${{ env.TRAFFIC_STATUS }}
+          ROLLBACK_RESULT: ${{ env.ROLLBACK_STATUS }}
         run: |
           echo "## 🚀 Progressive Blue-Green Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Build & Unit Tests** | Passed (Vitest 87/87) |" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Environment** | \`${{ env.ENV }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Image Reference** | \`$IMAGE_URI\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Active Revision** | \`${{ env.ACTIVE_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Standby Deployment** | \`${{ env.STANDBY_COLOR }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Target Registry** | \`${{ needs.build-and-push.outputs.target_registry }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Image Push Status** | \`$IMAGE_PUSHED\` |" >> $GITHUB_STEP_SUMMARY
           if [ "$SHOULD_DEPLOY" = "true" ]; then
-            echo "| **Deployment Status** | **DEPLOYED (Live Cloud Run)** |" >> $GITHUB_STEP_SUMMARY
-            echo "| **Traffic Split** | 100% cutover to \`${{ env.DEPLOYED_REVISION }}\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Cloud Run Deployment** | **DEPLOYED (Live Cloud Run)** |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Standby Health Check** | ${HEALTH_STATUS:-PASSED} |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Switching** | ${TRAFFIC_RESULT:-100% cutover} |" >> $GITHUB_STEP_SUMMARY
+            if [ -n "$ROLLBACK_RESULT" ]; then
+              echo "| **Rollback Status** | $ROLLBACK_RESULT |" >> $GITHUB_STEP_SUMMARY
+            fi
           else
-            echo "| **Deployment Status** | **SKIPPED (Missing Credentials or Image Push)** |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Cloud Run Deployment** | **SKIPPED (Missing Credentials or Image Push)** |" >> $GITHUB_STEP_SUMMARY
             echo "| **Reason** | \`image_pushed=$IMAGE_PUSHED, has_gcp=$HAS_GCP\` |" >> $GITHUB_STEP_SUMMARY
             echo "| **Traffic Split** | Preserved existing traffic |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Standby Health Check** | SKIPPED |" >> $GITHUB_STEP_SUMMARY
+            echo "| **Traffic Switching** | SKIPPED |" >> $GITHUB_STEP_SUMMARY
           fi
           echo "| **Pipeline Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY

@@ -12,7 +12,7 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
-  const port = 3000;
+  const port = Number(process.env.PORT) || 3000;
 
   // Security: Enable Cross-Origin Resource Sharing
   app.use(cors({
