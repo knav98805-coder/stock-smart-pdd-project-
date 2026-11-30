@@ -10,6 +10,12 @@ RUN npm ci
 # Copy full source and configuration files
 COPY . .
 
+# Build-time public environment variables for Vite client bundling
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
+ENV VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+
 # Run build script to generate static 'dist/' folder and compiled 'dist/server.cjs'
 RUN npm run build
 

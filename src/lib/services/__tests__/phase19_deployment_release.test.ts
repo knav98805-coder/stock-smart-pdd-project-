@@ -29,6 +29,8 @@ describe('Phase 19 Deployment & Release Certification Tests', () => {
     expect(dockerfile).toContain('FROM node:24-alpine AS builder');
     expect(dockerfile).toContain('FROM node:24-alpine AS runner');
     expect(dockerfile).toContain('USER node');
+    expect(dockerfile).toContain('ARG VITE_SUPABASE_URL');
+    expect(dockerfile).toContain('ARG VITE_SUPABASE_ANON_KEY');
   });
 
   it('should verify .dockerignore excludes sensitive files and bloated contexts', async () => {
