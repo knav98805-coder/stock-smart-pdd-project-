@@ -1,0 +1,131 @@
+name: 🧪 StockSmart AI — Node 24 & Docker Deployment Verification
+
+on:
+  push:
+    branches: [ "deploy-stocksmart-live" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-deployment:
+    name: Verify Node 24 & Docker Container
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Repository
+        id: step_checkout
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Node.js 24
+        id: step_node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: 3. Clean Dependency Installation
+        id: step_npm_ci
+        run: npm ci
+
+      - name: 4. Static Code Quality (TypeScript)
+        id: step_lint
+        run: npm run lint
+
+      - name: 5. Unit & Regression Tests (Vitest)
+        id: step_test
+        run: npm run test
+
+      - name: 6. Host Production Build
+        id: step_build
+        run: npm run build
+
+      - name: 7. Set up Docker Buildx
+        id: step_buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 8. Build Docker Image Locally
+        id: step_docker_build
+        run: |
+          docker build \
+            --tag stocksmart-test:local \
+            --file Dockerfile .
+
+      - name: 9. Run Containerized Application
+        id: step_docker_run
+        run: |
+          docker run -d \
+            --name stocksmart-app-test \
+            -p 4199:3000 \
+            -e PORT=3000 \
+            stocksmart-test:local
+
+      - name: 10. Verify Container Health & Routes
+        id: step_health_routes
+        run: |
+          echo "Waiting for containerized application to respond on port 4199..."
+          HEALTHY=false
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Container health endpoint reached HTTP 200 on attempt $i."
+              HEALTHY=true
+              break
+            fi
+            echo "Attempt $i: status is '$STATUS', waiting 2s..."
+            sleep 2
+          done
+
+          if [ "$HEALTHY" != "true" ]; then
+            echo "::error::Container failed to reach HTTP 200 on /api/health within 30 seconds"
+            echo "--- Container Logs ---"
+            docker logs stocksmart-app-test
+            exit 1
+          fi
+
+          # Validate JSON payload content
+          HEALTH_BODY=$(curl -s http://127.0.0.1:4199/api/health)
+          echo "Health payload response: $HEALTH_BODY"
+          echo "$HEALTH_BODY" | grep -q '"status":"ok"' || { echo "::error::Missing 'status':'ok' in health response"; exit 1; }
+          echo "$HEALTH_BODY" | grep -q '"architecture":"supabase"' || { echo "::error::Missing 'architecture':'supabase' in health response"; exit 1; }
+
+          # Validate SPA frontend route fallback
+          DASHBOARD_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/dashboard)
+          echo "Route /dashboard returned HTTP: $DASHBOARD_CODE"
+          if [ "$DASHBOARD_CODE" != "200" ]; then
+            echo "::error::Route /dashboard failed with HTTP $DASHBOARD_CODE"
+            exit 1
+          fi
+
+          DASHBOARD_BODY=$(curl -s http://127.0.0.1:4199/dashboard)
+          echo "$DASHBOARD_BODY" | grep -qi "<!doctype html>" || { echo "::error::Missing HTML doctype in /dashboard response"; exit 1; }
+          echo "All container endpoint assertions passed successfully."
+
+      - name: 11. Teardown Test Container
+        id: step_cleanup
+        if: always()
+        run: |
+          echo "Stopping and removing test container..."
+          docker stop stocksmart-app-test 2>/dev/null || true
+          docker rm stocksmart-app-test 2>/dev/null || true
+
+      - name: 12. Generate Verification Summary
+        if: always()
+        run: |
+          echo "## 🧪 Deployment Verification Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Step / Check | Outcome |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Source Checkout** | \`${{ steps.step_checkout.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Node.js Setup (v24)** | \`${{ steps.step_node.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Dependency Install (npm ci)** | \`${{ steps.step_npm_ci.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **TypeScript Lint (tsc --noEmit)** | \`${{ steps.step_lint.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Unit & Regression Tests (Vitest)** | \`${{ steps.step_test.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Production Build (Vite & esbuild)** | \`${{ steps.step_build.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Docker Buildx Setup** | \`${{ steps.step_buildx.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Local Docker Image Build** | \`${{ steps.step_docker_build.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Container Execution** | \`${{ steps.step_docker_run.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Health & Route Verification** | \`${{ steps.step_health_routes.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Container Teardown** | \`${{ steps.step_cleanup.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Overall Job Status** | \`${{ job.status }}\` |" >> $GITHUB_STEP_SUMMARY
