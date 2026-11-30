@@ -8,11 +8,41 @@ import rateLimit from 'express-rate-limit';
 
 dotenv.config();
 
-async function startServer() {
+/**
+ * Resolves the static frontend build directory containing index.html and assets/.
+ * Handles both development/unbundled layouts and production bundled layouts inside Docker.
+ */
+export function resolveDistPath(baseDir: string = __dirname, cwd: string = process.cwd()): string {
+  const candidatePaths = [
+    // 1. Subdirectory 'dist' relative to baseDir (when server.ts is in project root)
+    path.resolve(baseDir, 'dist'),
+    // 2. Subdirectory 'dist' relative to cwd (when running from project root: /app/dist)
+    path.resolve(cwd, 'dist'),
+    // 3. baseDir itself (when server.cjs is executing directly inside dist/: /app/dist)
+    baseDir,
+    // 4. Subdirectory 'dist/client' or 'client' (alternative frontend build layout)
+    path.resolve(cwd, 'dist/client'),
+    path.resolve(baseDir, 'client'),
+  ];
+
+  for (const candidate of candidatePaths) {
+    if (
+      fs.existsSync(path.resolve(candidate, 'index.html')) &&
+      fs.existsSync(path.resolve(candidate, 'assets'))
+    ) {
+      return candidate;
+    }
+  }
+
+  throw new Error(
+    `[Production Boot Error] Could not find static frontend directory containing 'index.html' and 'assets/'. ` +
+    `Checked candidate paths:\n  - ${candidatePaths.join('\n  - ')}`
+  );
+}
+
+export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-
-  const port = Number(process.env.PORT) || 3000;
 
   // Security: Enable Cross-Origin Resource Sharing
   app.use(cors({
@@ -43,17 +73,18 @@ async function startServer() {
   // Apply rate limiter specifically to API business routes
   app.use('/api/', apiLimiter);
 
-  // Note: All mock data endpoints have been removed as part of Phase 3C.
-  // The frontend will now communicate directly with Supabase, or through dedicated ML microservices.
+  // 404 handler for unmatched API routes (guarantees API requests never fall through to SPA HTML)
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: 'API endpoint not found', path: req.originalUrl });
+  });
 
-  // ---------------------------------------------------------------------------
-  // Vite integration for SPA serving
-  // ---------------------------------------------------------------------------
-  
+  return app;
+}
+
+export async function setupStaticOrVite(app: express.Express) {
   if (process.env.NODE_ENV === 'production') {
-    const distPath = fs.existsSync(path.resolve(__dirname, 'dist'))
-      ? path.resolve(__dirname, 'dist')
-      : path.resolve(__dirname, '../dist/client');
+    const distPath = resolveDistPath();
+    console.log(`[Production] Serving static frontend from: ${distPath}`);
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
@@ -70,6 +101,13 @@ async function startServer() {
       console.warn("Vite not found, running in API-only mode");
     }
   }
+}
+
+export async function startServer() {
+  const app = createApp();
+  const port = Number(process.env.PORT) || 3000;
+
+  await setupStaticOrVite(app);
 
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`[Phase 3] Server running on port ${port} - Mock data removed`);
@@ -114,8 +152,13 @@ async function startServer() {
 
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+  return server;
 }
 
-startServer().catch(err => {
-  console.error("Failed to start server", err);
-});
+if (process.env.NODE_ENV !== 'test') {
+  startServer().catch(err => {
+    console.error("Failed to start server", err);
+    process.exit(1);
+  });
+}
