@@ -101,6 +101,19 @@ jobs:
           DASHBOARD_BODY=$(curl -s http://127.0.0.1:4199/dashboard)
           echo "$DASHBOARD_BODY" | grep -qi "<!doctype html>" || { echo "::error::Missing HTML doctype in /dashboard response"; exit 1; }
 
+          # Validate built static asset delivery returns HTTP 200
+          ASSET_PATH=$(echo "$DASHBOARD_BODY" | grep -oE '/assets/[^"'\'' >]+\.(js|css)' | head -n 1 || true)
+          if [ -z "$ASSET_PATH" ]; then
+            echo "::error::Could not extract any /assets/* reference from /dashboard HTML"
+            exit 1
+          fi
+          ASSET_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:4199${ASSET_PATH}")
+          echo "Asset ${ASSET_PATH} returned HTTP: $ASSET_CODE"
+          if [ "$ASSET_CODE" != "200" ]; then
+            echo "::error::Static asset ${ASSET_PATH} failed with HTTP $ASSET_CODE"
+            exit 1
+          fi
+
           # Validate unmatched API routes return JSON 404 (not SPA HTML fallback)
           API_404_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/api/nonexistent-check)
           echo "Route /api/nonexistent-check returned HTTP: $API_404_CODE"

@@ -26,9 +26,11 @@ function isValidDistDir(dirPath: string): boolean {
 export function resolveDistPath(baseDir: string = __dirname, cwd: string = process.cwd()): string {
   const normalizedBaseDir = path.resolve(baseDir);
   const normalizedCwd = path.resolve(cwd);
+  const configuredDistDir = process.env.FRONTEND_DIST_DIR?.trim();
 
   const candidatePaths = Array.from(
     new Set([
+      ...(configuredDistDir ? [path.resolve(normalizedCwd, configuredDistDir)] : []),
       // 1. Subdirectory 'dist' relative to baseDir (when server.ts is in project root)
       path.resolve(normalizedBaseDir, 'dist'),
       // 2. Subdirectory 'dist' relative to cwd (when running from project root: /app/dist)
@@ -87,7 +89,7 @@ export function createApp() {
   app.use('/api/', apiLimiter);
 
   // 404 handler for unmatched API routes (guarantees API requests never fall through to SPA HTML)
-  app.all('/api/*', (req, res) => {
+  app.all(['/api', '/api/*'], (req, res) => {
     res.status(404).json({ error: 'API endpoint not found', path: req.originalUrl });
   });
 

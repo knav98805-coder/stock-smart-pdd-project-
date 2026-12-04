@@ -107,6 +107,40 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
     }
   });
 
+  it('should reject candidate directories missing assets/ directory', () => {
+    const partialDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stocksmart-partial-dist-'));
+    try {
+      const partialDist = path.join(partialDir, 'dist');
+      fs.mkdirSync(partialDist, { recursive: true });
+      fs.writeFileSync(path.join(partialDist, 'index.html'), '<!doctype html>');
+      fs.writeFileSync(path.join(partialDist, 'assets'), 'not-a-directory');
+
+      expect(() => resolveDistPath(partialDir, partialDir)).toThrowError(
+        /Could not find static frontend directory/
+      );
+    } finally {
+      fs.rmSync(partialDir, { recursive: true, force: true });
+    }
+  });
+
+  it('should support configurable FRONTEND_DIST_DIR when valid', () => {
+    const customRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'stocksmart-custom-dist-'));
+    const customBuild = path.join(customRoot, 'custom-public');
+    const prevDistEnv = process.env.FRONTEND_DIST_DIR;
+    try {
+      createFixtureDir(customBuild, 'custom.js');
+      process.env.FRONTEND_DIST_DIR = customBuild;
+      expect(resolveDistPath(customRoot, customRoot)).toBe(customBuild);
+    } finally {
+      if (prevDistEnv === undefined) {
+        delete process.env.FRONTEND_DIST_DIR;
+      } else {
+        process.env.FRONTEND_DIST_DIR = prevDistEnv;
+      }
+      fs.rmSync(customRoot, { recursive: true, force: true });
+    }
+  });
+
   it('should serve /api/health with HTTP 200 and Supabase architecture payload', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     expect(res.status).toBe(200);
@@ -116,10 +150,15 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
   });
 
   it('should return JSON HTTP 404 for non-existent API routes without falling through to SPA HTML', async () => {
-    const res = await fetch(`${baseUrl}/api/unknown-nonexistent-endpoint`);
-    expect(res.status).toBe(404);
-    const json = await res.json();
-    expect(json.error).toBe('API endpoint not found');
+    for (const apiPath of ['/api/unknown-nonexistent-endpoint', '/api']) {
+      const res = await fetch(`${baseUrl}${apiPath}`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('content-type')).toContain('application/json');
+      const raw = await res.text();
+      expect(raw).not.toContain('<!doctype html>');
+      const json = JSON.parse(raw);
+      expect(json.error).toBe('API endpoint not found');
+    }
   });
 
   it('should serve React Router SPA index.html with HTTP 200 for /dashboard', async () => {
