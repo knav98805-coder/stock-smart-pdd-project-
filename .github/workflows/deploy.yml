@@ -17,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install Dependencies
@@ -57,13 +57,13 @@ jobs:
       target_registry: ${{ steps.image_plan.outputs.target_registry }}
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up QEMU for Multi-Platform Builds
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Determine Registry Authentication & Canonical Image URI
         id: image_plan
@@ -120,7 +120,7 @@ jobs:
 
       - name: Log in to Google Container Registry (GCR)
         if: steps.image_plan.outputs.can_push_gcr == 'true'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: gcr.io
           username: _json_key
@@ -128,13 +128,13 @@ jobs:
 
       - name: Log in to Custom Container Registry (Docker Hub)
         if: steps.image_plan.outputs.can_push_custom == 'true'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
       - name: Build and Push Docker Image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: ${{ steps.image_plan.outputs.will_push == 'true' }}
@@ -148,7 +148,7 @@ jobs:
           echo "## 🐳 Docker Containerization Stage" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Base Dockerfile** | Multi-Stage Node:20-alpine (Builder + Runner) |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Base Dockerfile** | Multi-Stage Node:24-alpine (Builder + Runner) |" >> $GITHUB_STEP_SUMMARY
           echo "| **Canonical Image URI** | \`${{ steps.image_plan.outputs.image_uri }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Registry** | \`${{ steps.image_plan.outputs.target_registry }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Pushed to Remote** | \`${{ steps.image_plan.outputs.image_pushed }}\` |" >> $GITHUB_STEP_SUMMARY
@@ -219,14 +219,14 @@ jobs:
 
       - name: Authenticate to Google Cloud
         if: steps.check_deploy.outputs.should_deploy == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
       - name: Set up Cloud SDK
         if: steps.check_deploy.outputs.should_deploy == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
