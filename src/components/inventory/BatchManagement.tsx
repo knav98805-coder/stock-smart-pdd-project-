@@ -2,15 +2,25 @@ import React, { useState } from 'react';
 import { useInventory } from '../../context/InventoryContext';
 import { AlertTriangle, Clock, Box } from 'lucide-react';
 
+const getDaysUntilExpiry = (expiryDate: string): number => {
+  if (!expiryDate) return 999;
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expiryDate.trim());
+  const expDate = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(expiryDate);
+  if (isNaN(expDate.getTime())) return 999;
+  expDate.setHours(0, 0, 0, 0);
+  return Math.round((expDate.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+};
+
 export const BatchManagement: React.FC = () => {
   const { batches, isLoading } = useInventory();
   const [showExpiredOnly, setShowExpiredOnly] = useState(false);
 
   const displayBatches = showExpiredOnly 
-    ? batches.filter(b => {
-        const diffTime = Math.abs(new Date(b.expiryDate).getTime() - new Date().getTime());
-        return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) <= 0;
-      })
+    ? batches.filter(b => getDaysUntilExpiry(b.expiryDate) < 0)
     : batches;
 
   return (
@@ -40,19 +50,18 @@ export const BatchManagement: React.FC = () => {
           </div>
         ) : (
           displayBatches.map((batch) => {
-            const expiryDate = new Date(batch.expiryDate);
-            const today = new Date();
-            const diffTime = expiryDate.getTime() - today.getTime();
-            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            const diffDays = getDaysUntilExpiry(batch.expiryDate);
             
             let statusStyle = 'border-slate-200/50 bg-white';
-            let label = `${diffDays} Days Left`;
+            let label = diffDays === 0 ? 'Expires Today!' : `${diffDays} Days Left`;
             let isExpired = false;
 
-            if (diffDays <= 0) {
+            if (diffDays < 0) {
               statusStyle = 'border-rose-300 bg-rose-50';
               label = 'EXPIRED';
               isExpired = true;
+            } else if (diffDays <= 1) {
+              statusStyle = 'border-rose-200 bg-rose-50/70';
             } else if (diffDays <= 5) {
               statusStyle = 'border-amber-300 bg-amber-50';
             }

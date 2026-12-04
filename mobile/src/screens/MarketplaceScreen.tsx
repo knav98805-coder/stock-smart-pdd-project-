@@ -5,12 +5,22 @@ import { marketplaceApi, MarketplaceItem } from '../lib/api/marketplaceApi';
 export const MarketplaceScreen = () => {
   const [items, setItems] = useState<MarketplaceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    marketplaceApi.getMarketplaceItems().then(data => {
-      setItems(data);
-      setLoading(false);
-    });
+    marketplaceApi
+      .getMarketplaceItems()
+      .then((data) => {
+        setItems(data);
+        setError(null);
+      })
+      .catch((err) => {
+        console.error('Failed to load marketplace items:', err);
+        setError(err?.message || 'Failed to load marketplace items');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#6366F1" />;
@@ -19,9 +29,11 @@ export const MarketplaceScreen = () => {
     <View style={styles.container}>
       <Text style={styles.header}>Hyperlocal Marketplace</Text>
       <Text style={styles.subHeader}>Nearby fresh & near-expiry discounted items</Text>
+      {error && <Text style={styles.errorText}>{error}</Text>}
       <FlatList
         data={items}
         keyExtractor={item => item.id}
+        ListEmptyComponent={<Text style={styles.storeText}>No discounted items available right now.</Text>}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <View>
@@ -43,6 +55,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, backgroundColor: '#F8FAFC' },
   header: { fontSize: 20, fontWeight: 'bold', color: '#0F172A' },
   subHeader: { fontSize: 12, color: '#64748B', marginBottom: 12 },
+  errorText: { fontSize: 12, color: '#DC2626', marginBottom: 8 },
   card: { flexDirection: 'row', justifyContent: 'space-between', padding: 12, backgroundColor: '#FFFFFF', borderRadius: 8, marginBottom: 8, elevation: 1 },
   nameText: { fontSize: 16, fontWeight: '600', color: '#0F172A' },
   storeText: { fontSize: 12, color: '#64748B', marginTop: 2 },

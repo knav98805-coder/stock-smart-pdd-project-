@@ -134,8 +134,16 @@ export const POSScreen = () => {
     try {
       setProcessing(true);
       for (const item of cart) {
-        const itemTotal = item.product.price * item.quantity;
-        await salesApi.processSale(item.product.id, item.quantity, itemTotal, 'In-Store');
+        const itemSubtotal = item.product.price * item.quantity;
+        const itemTax = itemSubtotal * getGstRate(item.product.category);
+        const itemTotal = Number((itemSubtotal + itemTax).toFixed(2));
+        await salesApi.processSale(
+          item.product.id,
+          item.quantity,
+          itemTotal,
+          'In-Store',
+          Number(itemTax.toFixed(2))
+        );
       }
       Alert.alert(
         'Transaction Complete',

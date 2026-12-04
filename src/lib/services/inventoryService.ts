@@ -190,12 +190,21 @@ export const inventoryService = {
     todayStart.setHours(0, 0, 0, 0);
 
     return (data || []).map((row: any) => {
-      const diffDays = row.expiry_date
-        ? Math.ceil((new Date(row.expiry_date).getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24))
-        : 999;
+      let diffDays = 999;
+      if (row.expiry_date) {
+        const rawExp = String(row.expiry_date).trim();
+        const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawExp);
+        const expDate = dateOnly
+          ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+          : new Date(rawExp);
+        if (!isNaN(expDate.getTime())) {
+          expDate.setHours(0, 0, 0, 0);
+          diffDays = Math.round((expDate.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+        }
+      }
 
       let discountRate = 0;
-      if (diffDays > 0 && diffDays <= 1) discountRate = 0.50;
+      if (diffDays >= 0 && diffDays <= 1) discountRate = 0.50;
       else if (diffDays > 1 && diffDays <= 3) discountRate = 0.25;
       else if (diffDays > 3 && diffDays <= 5) discountRate = 0.10;
 

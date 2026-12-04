@@ -50,13 +50,22 @@ export const inventoryApi = {
 
     return (data || []).map((b: any) => {
       const origPrice = Number(b.products?.price || 0);
-      const daysUntilExpiry = b.expiry_date
-        ? Math.ceil((new Date(b.expiry_date).getTime() - todayStart.getTime()) / (1000 * 3600 * 24))
-        : 999;
+      let daysUntilExpiry = 999;
+      if (b.expiry_date) {
+        const rawExp = String(b.expiry_date).trim();
+        const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawExp);
+        const expDate = dateOnly
+          ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+          : new Date(rawExp);
+        if (!isNaN(expDate.getTime())) {
+          expDate.setHours(0, 0, 0, 0);
+          daysUntilExpiry = Math.round((expDate.getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
+        }
+      }
       let discountRate = 0;
-      if (daysUntilExpiry > 0 && daysUntilExpiry <= 2) discountRate = 0.5;
-      else if (daysUntilExpiry > 2 && daysUntilExpiry <= 5) discountRate = 0.25;
-      else if (daysUntilExpiry > 5 && daysUntilExpiry <= 7) discountRate = 0.1;
+      if (daysUntilExpiry >= 0 && daysUntilExpiry <= 1) discountRate = 0.5;
+      else if (daysUntilExpiry > 1 && daysUntilExpiry <= 3) discountRate = 0.25;
+      else if (daysUntilExpiry > 3 && daysUntilExpiry <= 5) discountRate = 0.1;
 
       const currentQty = Number(b.quantity ?? b.current_quantity ?? 0);
       const initialQty = Number(b.initial_quantity ?? currentQty);

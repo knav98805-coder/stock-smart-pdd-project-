@@ -11,22 +11,47 @@ export const CustomerMarketplace: React.FC = () => {
   const [cart, setCart] = useState<{product: any, quantity: number}[]>([]);
   const [checkoutStatus, setCheckoutStatus] = useState<'idle' | 'processing' | 'success'>('idle');
   const [locationError, setLocationError] = useState(false);
+  const [locationLabel, setLocationLabel] = useState('Local Area');
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setLocationError(false);
+          setLocationLabel(`${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)}`);
+        },
+        () => {
+          setLocationError(true);
+          setLocationLabel('Nearby Stores');
+        },
+        { timeout: 4000 }
+      );
+    } else {
+      setLocationError(true);
+      setLocationLabel('Nearby Stores');
+    }
+
     const fetchMarketplaceData = async () => {
       try {
         setLoading(true);
+        setAuthNotice(null);
         // Attempt to fetch public stores and products.
-        // Requires RLS to allow anonymous/public reads for these tables, or acts as a simulator if authenticated.
+        // Requires RLS to allow anonymous/public reads for these tables, or acts as a storefront when authenticated.
         const [storesRes, productsRes] = await Promise.all([
           supabase.from('stores').select('*'),
           supabase.from('products').select('*').gt('stock_level', 0)
         ]);
         
+        if (storesRes.error || productsRes.error) {
+          setAuthNotice('Sign in with your StockSmart account to browse live store inventory and place hyperlocal orders.');
+        }
         if (storesRes.data) setStores(storesRes.data);
         if (productsRes.data) setProducts(productsRes.data);
       } catch (err) {
         console.error('Marketplace fetch error:', err);
+        setAuthNotice('Unable to load live marketplace items. Please sign in or try again.');
       } finally {
         setLoading(false);
       }
@@ -54,6 +79,7 @@ export const CustomerMarketplace: React.FC = () => {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     setCheckoutStatus('processing');
+    setCheckoutError(null);
     try {
       // Create a sale for each item in the cart. 
       // In a real production system with cart models, an order ID would link them.
@@ -66,10 +92,10 @@ export const CustomerMarketplace: React.FC = () => {
       }
       setCheckoutStatus('success');
       setCart([]);
-    } catch (e) {
+    } catch (e: any) {
       console.error('Checkout failed', e);
       setCheckoutStatus('idle');
-      alert('Checkout failed due to insufficient stock or network error.');
+      setCheckoutError(e?.message || 'Checkout failed due to insufficient stock or authentication requirement.');
     }
   };
 
@@ -102,7 +128,7 @@ export const CustomerMarketplace: React.FC = () => {
           <div className="flex items-center space-x-4">
             <div className="flex items-center bg-indigo-500/50 px-3 py-1.5 rounded-full text-xs">
               <MapPin className="w-3.5 h-3.5 mr-1" />
-              <span>Detecting Location...</span>
+              <span>{locationError ? 'Nearby Stores' : locationLabel}</span>
             </div>
             <div className="relative">
               <ShoppingCart className="w-6 h-6" />
@@ -141,6 +167,17 @@ export const CustomerMarketplace: React.FC = () => {
             <div className="flex flex-col items-center justify-center py-20 text-indigo-500">
               <Loader2 className="w-8 h-8 animate-spin mb-4" />
               <p className="text-sm font-medium">Scanning nearby stores...</p>
+            </div>
+          ) : authNotice && filteredProducts.length === 0 ? (
+            <div className="bg-white p-10 rounded-3xl border border-indigo-100 text-center space-y-3">
+              <PackageSearch className="w-12 h-12 text-indigo-300 mx-auto" />
+              <p className="text-slate-700 font-medium text-sm">{authNotice}</p>
+              <a
+                href="/"
+                className="inline-flex items-center px-5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors"
+              >
+                Sign In to Continue
+              </a>
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center">
@@ -218,6 +255,11 @@ export const CustomerMarketplace: React.FC = () => {
                     <span className="font-semibold text-slate-600">Total</span>
                     <span className="text-xl font-bold text-slate-900">₹{cartTotal}</span>
                   </div>
+                  {checkoutError && (
+                    <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5 mb-3">
+                      {checkoutError}
+                    </p>
+                  )}
                   <button 
                     onClick={handleCheckout}
                     disabled={checkoutStatus === 'processing'}

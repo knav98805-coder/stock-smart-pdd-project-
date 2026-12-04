@@ -10,7 +10,7 @@ interface ProductDetailsDrawerProps {
 }
 
 export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({ product, onClose }) => {
-  const { auditLogs } = useInventory();
+  const { auditLogs, refreshData } = useInventory();
   const [adjustAmount, setAdjustAmount] = useState<number | ''>('');
   const [adjustType, setAdjustType] = useState<'add' | 'deduct'>('add');
   const [isAdjusting, setIsAdjusting] = useState(false);
@@ -28,8 +28,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({ prod
     try {
       await inventoryService.adjustStock(product.id, adjustType, Number(adjustAmount));
       setAdjustAmount('');
-      // In a real app, the inventory context should refresh here or use real-time listeners.
-      // Since it's a simulated flow, the user might have to refresh or the real-time context catches it.
+      await refreshData();
       alert(`Successfully ${adjustType === 'add' ? 'added' : 'deducted'} ${adjustAmount} units!`);
     } catch (e) {
       console.error(e);

@@ -100,7 +100,10 @@ jobs:
             cd testing/web-e2e
             E2E_EXIT=0
             npx mocha --timeout 60000 --exit "tests/**/*.test.js" || E2E_EXIT=$?
-            node reporters/generateReports.js || true
+            if [ ! -s "reports/Selenium_Test_Report.xlsx" ] || [ ! -s "reports/Selenium_HTML_Report.html" ]; then
+              echo "::error::Expected Selenium report artifacts were not generated."
+              exit 1
+            fi
             exit $E2E_EXIT
           elif [ -d "BrainBattleE2E" ]; then
             cd BrainBattleE2E

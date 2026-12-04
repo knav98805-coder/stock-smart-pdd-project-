@@ -14,14 +14,14 @@ export interface AppNotification {
 export const notificationService = {
   async getNotifications(): Promise<AppNotification[]> {
     const storeId = await storeService.getCurrentStoreId();
-    const session = await authApi.getSession();
-    if (!session) throw new Error('Not authenticated');
+    const { user } = await authApi.getSession();
+    if (!user) throw new Error('Not authenticated');
 
     const { data, error } = await supabase
       .from('notifications')
       .select('*')
       .eq('store_id', storeId)
-      .eq('user_id', session.user.id)
+      .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -42,40 +42,40 @@ export const notificationService = {
 
   async markAsRead(notificationId: string): Promise<void> {
     const storeId = await storeService.getCurrentStoreId();
-    const session = await authApi.getSession();
-    if (!session) return;
+    const { user } = await authApi.getSession();
+    if (!user) return;
 
     await supabase
       .from('notifications')
       .update({ read_at: new Date().toISOString() })
       .eq('id', notificationId)
       .eq('store_id', storeId)
-      .eq('user_id', session.user.id);
+      .eq('user_id', user.id);
   },
 
   async markAllAsRead(): Promise<void> {
     const storeId = await storeService.getCurrentStoreId();
-    const session = await authApi.getSession();
-    if (!session) return;
+    const { user } = await authApi.getSession();
+    if (!user) return;
 
     await supabase
       .from('notifications')
       .update({ read_at: new Date().toISOString() })
       .is('read_at', null)
       .eq('store_id', storeId)
-      .eq('user_id', session.user.id);
+      .eq('user_id', user.id);
   },
 
   async createSystemNotification(type: string, title: string, message: string): Promise<void> {
     const storeId = await storeService.getCurrentStoreId();
-    const session = await authApi.getSession();
-    if (!session) return;
+    const { user } = await authApi.getSession();
+    if (!user) return;
 
     await supabase
       .from('notifications')
       .insert([{
         store_id: storeId,
-        user_id: session.user.id,
+        user_id: user.id,
         type,
         title,
         message

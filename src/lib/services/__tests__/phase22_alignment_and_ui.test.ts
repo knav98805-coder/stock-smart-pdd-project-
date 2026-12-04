@@ -1,7 +1,10 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { inventoryService } from '../inventoryService';
 import { khataService } from '../khataService';
 import { loyaltyService } from '../loyaltyService';
+import { invoiceService } from '../invoiceService';
 import { supabase } from '../../supabase/client';
 import { storeService } from '../storeService';
 
@@ -204,5 +207,117 @@ describe('Phase 22 Database Alignment & Security Guards', () => {
         p_idempotency_key: expect.any(String),
       })
     );
+  });
+
+  it('inventoryService.getBatches applies 50% clearance discount for batches expiring today (YYYY-MM-DD)', async () => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const mockOrder = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'batch-today',
+          store_id: 'store-1',
+          product_id: 'prod-1',
+          batch_number: 'B-TODAY',
+          quantity: 6,
+          expiry_date: todayIso,
+          products: { name: 'Today Milk', price: 60 },
+        },
+      ],
+      error: null,
+    });
+
+    (supabase.from as any).mockReturnValue({
+      select: vi.fn().mockReturnValue({ order: mockOrder }),
+    });
+
+    const batches = await inventoryService.getBatches();
+    expect(batches).toHaveLength(1);
+    expect(batches[0].discountRate).toBe(0.5);
+    expect(batches[0].discountedPrice).toBe(30);
+  });
+
+  it('invoiceService populates invoice line items via saleIds cache even when Phase 22 revokes UPDATE on sales', async () => {
+    const saleRows = [
+      {
+        id: 'sale-1',
+        product_id: 'prod-1',
+        quantity: 2,
+        total_price: 210,
+        products: { name: 'Amul Butter', sku: 'SKU-1', category: 'Dairy' },
+      },
+    ];
+    const invoiceRow = {
+      id: 'inv-1',
+      store_id: 'store-1',
+      invoice_number: 'INV-20261204-00001',
+      customer_name: 'Walk-in Customer',
+      customer_contact: null,
+      customer_gstin: null,
+      subtotal: 210,
+      total_discount: 0,
+      total_taxable: 200,
+      total_gst: 10,
+      grand_total: 210,
+      payment_method: 'Cash',
+      sales_channel: 'In-Store',
+      created_at: new Date().toISOString(),
+    };
+
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'sales') {
+        return {
+          select: vi.fn().mockImplementation(() => ({
+            in: vi.fn().mockResolvedValue({ data: saleRows, error: null }),
+            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          })),
+          update: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({ error: { code: '42501', message: 'permission denied for table sales' } }),
+          }),
+        };
+      }
+      if (table === 'invoices') {
+        return {
+          insert: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: { id: 'inv-1' }, error: null }),
+            }),
+          }),
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: invoiceRow, error: null }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const invoiceId = await invoiceService.createInvoiceFromSales(
+      ['sale-1'],
+      { name: 'Walk-in Customer', contact: '', gstin: '' },
+      'Cash',
+      'In-Store'
+    );
+    expect(invoiceId).toBe('inv-1');
+
+    const invoice = await invoiceService.getInvoice(invoiceId);
+    expect(invoice).not.toBeNull();
+    expect(invoice?.items).toHaveLength(1);
+    expect(invoice?.items?.[0].productName).toBe('Amul Butter');
+    expect(invoice?.items?.[0].total).toBe(210);
+  });
+
+  it('mobile rbacApi.inviteStaff uses canonical PostgreSQL invite_staff_by_email parameter names', () => {
+    const rbacApiSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'mobile/src/lib/api/rbacApi.ts'),
+      'utf8'
+    );
+    expect(rbacApiSrc).toContain("supabase.rpc('invite_staff_by_email'");
+    expect(rbacApiSrc).toContain('staff_email:');
+    expect(rbacApiSrc).toContain('assigned_role:');
+    expect(rbacApiSrc).toContain('target_store_id:');
+    expect(rbacApiSrc).not.toContain('p_email:');
   });
 });

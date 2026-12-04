@@ -34,9 +34,9 @@ export const rbacApi = {
   async inviteStaff(email: string, role: string): Promise<any> {
     const storeId = await storeApi.getCurrentStoreId();
     const { data, error } = await supabase.rpc('invite_staff_by_email', {
-      p_email: email,
-      p_role: role,
-      p_store_id: storeId
+      staff_email: email.trim().toLowerCase(),
+      assigned_role: role,
+      target_store_id: storeId
     });
 
     if (error) throw error;

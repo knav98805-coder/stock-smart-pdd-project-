@@ -10,6 +10,12 @@ interface InvoiceModalProps {
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
   if (!invoice) return null;
 
+  const storeGstin =
+    (typeof localStorage !== 'undefined' && localStorage.getItem('stocksmart_gstin')) ||
+    'GSTIN Not Configured';
+  const storeContact =
+    (typeof localStorage !== 'undefined' && localStorage.getItem('stocksmart_contact')) || '';
+
   const handlePrint = () => {
     window.print();
   };
@@ -42,9 +48,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) 
             </div>
             <div className="text-right">
               <h2 className="text-xl font-bold text-indigo-600">StockSmart AI Retail</h2>
-              <p className="text-sm text-slate-600 mt-1">123 Tech Park, Innovation Hub</p>
-              <p className="text-sm text-slate-600">Bengaluru, Karnataka 560001</p>
-              <p className="text-sm font-mono text-slate-500 mt-1">GSTIN: 29ABCDE1234F1Z5</p>
+              {storeContact && <p className="text-sm text-slate-600 mt-1">{storeContact}</p>}
+              <p className="text-sm font-mono text-slate-500 mt-1">GSTIN: {storeGstin}</p>
             </div>
           </div>
 

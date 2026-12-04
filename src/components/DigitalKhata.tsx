@@ -21,6 +21,11 @@ export const DigitalKhata: React.FC<DigitalKhataProps> = ({ onStateChange }) => 
   const [custAmount, setCustAmount] = useState('');
   
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [activeTxCustomerId, setActiveTxCustomerId] = useState<string | null>(null);
+  const [txType, setTxType] = useState<'credit' | 'debit'>('debit');
+  const [txAmount, setTxAmount] = useState('');
+  const [txReference, setTxReference] = useState('');
+  const [txSubmitting, setTxSubmitting] = useState(false);
 
   const fetchKhata = async () => {
     setIsLoading(true);
@@ -82,6 +87,35 @@ export const DigitalKhata: React.FC<DigitalKhataProps> = ({ onStateChange }) => 
     // Feature not implemented in real backend.
     setFeedback("SMS Reminders are not yet implemented in the real backend.");
     setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleRecordTx = async (customerId: string) => {
+    const amt = Number(txAmount);
+    if (isNaN(amt) || amt <= 0) {
+      setFeedback('Error: Transaction amount must be a positive number.');
+      return;
+    }
+    setTxSubmitting(true);
+    setFeedback(null);
+    try {
+      await khataService.addTransaction(
+        customerId,
+        txType,
+        amt,
+        txReference.trim() || (txType === 'debit' ? 'Payment received' : 'Additional Udhaar')
+      );
+      setActiveTxCustomerId(null);
+      setTxAmount('');
+      setTxReference('');
+      setFeedback(txType === 'debit' ? 'Payment recorded on Khata ledger!' : 'Credit entry added to Khata ledger!');
+      setTimeout(() => setFeedback(null), 3000);
+      await fetchKhata();
+      if (onStateChange) onStateChange();
+    } catch (e: any) {
+      setFeedback(`Error: ${e?.message || 'Failed to record transaction.'}`);
+    } finally {
+      setTxSubmitting(false);
+    }
   };
 
   const filteredKhata = khataList.filter(k => 
@@ -203,37 +237,89 @@ export const DigitalKhata: React.FC<DigitalKhataProps> = ({ onStateChange }) => 
                   <p className="text-[10px] text-slate-400 font-mono text-center py-4">Syncing credit books...</p>
                 ) : filteredKhata.length > 0 ? (
                   filteredKhata.map((khata) => (
-                    <div key={khata.id} className="bg-white border border-slate-100 p-3 rounded-xl flex items-center justify-between shadow-sm">
-                      <div>
+                    <div key={khata.id} className="bg-white border border-slate-100 p-3 rounded-xl space-y-2 shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="flex items-center space-x-2">
+                            <span className="font-medium text-slate-800 text-sm">{khata.customerName}</span>
+                            <Badge variant={
+                              khata.paymentStatus === 'Overdue' ? 'destructive' :
+                              khata.paymentStatus === 'Pending' ? 'warning' : 'success'
+                            }>
+                              {khata.paymentStatus}
+                            </Badge>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5">{khata.customerPhone}</p>
+                        </div>
+
                         <div className="flex items-center space-x-2">
-                          <span className="font-medium text-slate-800 text-sm">{khata.customerName}</span>
-                          <Badge variant={
-                            khata.paymentStatus === 'Overdue' ? 'destructive' :
-                            khata.paymentStatus === 'Pending' ? 'warning' : 'success'
-                          }>
-                            {khata.paymentStatus}
-                          </Badge>
-                        </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">{khata.customerPhone}</p>
-                      </div>
+                          <div className="text-right">
+                            <p className="font-semibold text-slate-900 text-sm">₹{khata.amountOwed}</p>
+                            <p className="text-[9px] text-slate-400">{khata.lastTransactionDate}</p>
+                          </div>
 
-                      <div className="flex items-center space-x-3">
-                        <div className="text-right">
-                          <p className="font-semibold text-slate-900 text-sm">₹{khata.amountOwed}</p>
-                          <p className="text-[9px] text-slate-400">{khata.lastTransactionDate}</p>
-                        </div>
-
-                        {khata.amountOwed > 0 && (
-                          <Button
-                            variant="secondary"
-                            size="icon"
-                            onClick={() => handleRemind(khata.id)}
-                            title="Send payment link & WhatsApp alert"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTxCustomerId(activeTxCustomerId === khata.id ? null : khata.id);
+                              setTxType('debit');
+                              setTxAmount('');
+                              setTxReference('');
+                            }}
+                            className="px-2 py-1 text-[10px] font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg transition-colors"
                           >
-                            <Send className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
+                            Update
+                          </button>
+
+                          {khata.amountOwed > 0 && (
+                            <Button
+                              variant="secondary"
+                              size="icon"
+                              onClick={() => handleRemind(khata.id)}
+                              title="Send payment link & WhatsApp alert"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
+
+                      {activeTxCustomerId === khata.id && (
+                        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label="Transaction type"
+                            value={txType}
+                            onChange={(e) => setTxType(e.target.value as 'credit' | 'debit')}
+                            className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-mono"
+                          >
+                            <option value="debit">Payment (-)</option>
+                            <option value="credit">Credit (+)</option>
+                          </select>
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Amount ₹"
+                            value={txAmount}
+                            onChange={(e) => setTxAmount(e.target.value)}
+                            className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-mono"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Note"
+                            value={txReference}
+                            onChange={(e) => setTxReference(e.target.value)}
+                            className="flex-1 min-w-[90px] px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-mono"
+                          />
+                          <button
+                            type="button"
+                            disabled={txSubmitting}
+                            onClick={() => handleRecordTx(khata.id)}
+                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-semibold"
+                          >
+                            {txSubmitting ? 'Saving...' : 'Save'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))
                 ) : (

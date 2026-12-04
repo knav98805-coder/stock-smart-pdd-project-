@@ -35,6 +35,8 @@ export interface Invoice {
   items?: InvoiceLineItem[];
 }
 
+const invoiceSaleCache = new Map<string, string[]>();
+
 export const invoiceService = {
   
   generateInvoiceNumber(): string {
@@ -47,7 +49,7 @@ export const invoiceService = {
   /**
    * Retrieves an invoice and its dynamically calculated line items from the `sales` table.
    */
-  async getInvoice(invoiceId: string): Promise<Invoice | null> {
+  async getInvoice(invoiceId: string, fallbackSaleIds?: string[]): Promise<Invoice | null> {
     const { data: invoiceData, error: invoiceError } = await supabase
       .from('invoices')
       .select('*')
@@ -62,7 +64,7 @@ export const invoiceService = {
     }
 
     // Fetch related line items from sales table using the invoice_id linkage
-    const { data: salesData, error: salesError } = await supabase
+    let { data: salesData, error: salesError } = await supabase
       .from('sales')
       .select('*, products(name, sku, category)')
       .eq('invoice_id', invoiceId);
@@ -70,6 +72,18 @@ export const invoiceService = {
     if (salesError) {
       console.error('Failed to fetch invoice line items:', salesError);
       throw salesError;
+    }
+
+    // Phase 22 revokes UPDATE on public.sales; fall back to cached/provided saleIds if invoice_id is unlinked
+    const cachedIds = fallbackSaleIds && fallbackSaleIds.length > 0 ? fallbackSaleIds : invoiceSaleCache.get(invoiceId);
+    if ((!salesData || salesData.length === 0) && cachedIds && cachedIds.length > 0) {
+      const fallbackRes = await supabase
+        .from('sales')
+        .select('*, products(name, sku, category)')
+        .in('id', cachedIds);
+      if (!fallbackRes.error && fallbackRes.data) {
+        salesData = fallbackRes.data;
+      }
     }
 
     const items: InvoiceLineItem[] = (salesData || []).map((sale: any) => {
@@ -179,19 +193,21 @@ export const invoiceService = {
     }
 
     const invoiceId = invoiceResult.id;
+    invoiceSaleCache.set(invoiceId, saleIds);
 
-    // 4. Link the Sales to the new Invoice
+    // 4. Link the Sales to the new Invoice (may be blocked under Phase 22 read-only sales grants)
     const { error: updateError } = await supabase
       .from('sales')
       .update({ invoice_id: invoiceId })
       .in('id', saleIds);
 
     if (updateError) {
-      // If table alters haven't been run, we'll hit this error
       if (updateError.code === 'PGRST204') {
          console.warn('Migration warning: Sales table lacks invoice_id column.');
+      } else if (updateError.code === '42501') {
+         console.info('Phase 22 read-only sales policy active; using cached sale linkage for invoice view.');
       } else {
-         console.error('Failed to link sales to invoice:', updateError);
+         console.warn('Failed to link sales to invoice:', updateError);
       }
     }
 

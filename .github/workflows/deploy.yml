@@ -29,9 +29,11 @@ jobs:
         run: npm ci
 
       - name: Check Code Quality (Lint & Typescript Compiler)
+        id: tsc_check
         run: npm run lint
 
       - name: Run High-Coverage Test Suite (Vitest)
+        id: vitest_run
         run: npm run test
 
       - name: Generate Quality Summary
@@ -40,9 +42,9 @@ jobs:
           echo "## 🧪 Code Quality & Test Suite" >> $GITHUB_STEP_SUMMARY
           echo "| Stage | Result |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **TypeScript Typecheck** | Passed (0 errors) |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Vitest Unit Suite** | Passed (87 tests / 15 suites) |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Status** | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **TypeScript Typecheck** | \`${{ steps.tsc_check.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Vitest Unit Suite** | \`${{ steps.vitest_run.outcome }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Status** | \`${{ job.status }}\` |" >> $GITHUB_STEP_SUMMARY
 
   # 🐳 Containerization & Registry Storage Stage
   build-and-push:

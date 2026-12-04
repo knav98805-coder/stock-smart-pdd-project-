@@ -63,21 +63,26 @@ export const salesService = {
     }
   },
 
-  async processCheckout(items: { product_id: string, quantity: number, total_price: number }[], channel: string = 'In-Store'): Promise<string[]> {
+  async processCheckout(items: { product_id: string, quantity: number, total_price: number, tax_total?: number }[], channel: string = 'In-Store'): Promise<string[]> {
     const saleIds: string[] = [];
     // Process items sequentially using the single-item RPC
     for (const item of items) {
       const storeId = await storeService.getCurrentStoreId();
       const idempotencyKey = crypto.randomUUID();
       
-      const { data, error } = await supabase.rpc('process_sale', {
+      const rpcParams: Record<string, any> = {
         p_store_id: storeId,
         p_product_id: item.product_id,
         p_quantity: item.quantity,
         p_total_price: item.total_price,
         p_channel: channel,
         p_idempotency_key: idempotencyKey
-      });
+      };
+      if (item.tax_total !== undefined) {
+        rpcParams.p_tax_total = item.tax_total;
+      }
+
+      const { data, error } = await supabase.rpc('process_sale', rpcParams);
 
       if (error) {
         console.error('POS Checkout Item Failed:', error);

@@ -129,7 +129,8 @@ export const POSDashboard: React.FC = () => {
         return {
           product_id: item.product.id,
           quantity: item.quantity,
-          total_price: itemSubtotal + itemGst
+          total_price: Number((itemSubtotal + itemGst).toFixed(2)),
+          tax_total: Number(itemGst.toFixed(2))
         };
       });
 
@@ -148,7 +149,7 @@ export const POSDashboard: React.FC = () => {
           'Cash',
           channel
         );
-        const invoice = await invoiceService.getInvoice(invoiceId);
+        const invoice = await invoiceService.getInvoice(invoiceId, saleIds);
         setGeneratedInvoice(invoice);
         setCheckoutStatus('success');
       } catch (invError: any) {

@@ -37,6 +37,8 @@ import { calculateDynamicEnsembleForecast } from '../lib/forecaster';
 import { useInventory } from '../context/InventoryContext';
 import { SalesForecastChart } from './SalesForecastChart';
 import { SupplyChainAnalytics } from './SupplyChainAnalytics';
+import { StoreSelector } from './StoreSelector';
+import { NotificationBell } from './NotificationBell';
 
 // Lazy-loaded advanced operational modules for optimal chunk splitting and First Contentful Paint (FCP)
 const AIRetailAssistant = React.lazy(() => import('./AIRetailAssistant').then(m => ({ default: m.AIRetailAssistant })));
@@ -464,6 +466,8 @@ export const RetailDashboard: React.FC = () => {
       fontScale={fontScale}
       headerActions={
         <>
+          <StoreSelector />
+          <NotificationBell />
           <div className="flex items-center space-x-1.5 bg-indigo-500/10 border border-indigo-200 rounded-2xl px-2.5 py-1 text-slate-700 text-xs flex-shrink-0">
             <Shield className="w-3.5 h-3.5 text-indigo-600" />
             <span>Staff Mode: <b className="text-slate-900 font-extrabold">{currentRole}</b></span>
@@ -958,7 +962,13 @@ export const RetailDashboard: React.FC = () => {
                               if (!expiryDate) return 999;
                               const todayStart = new Date();
                               todayStart.setHours(0, 0, 0, 0);
-                              return Math.ceil((new Date(expiryDate).getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
+                              const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expiryDate.trim());
+                              const expDate = dateOnly
+                                ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+                                : new Date(expiryDate);
+                              if (isNaN(expDate.getTime())) return 999;
+                              expDate.setHours(0, 0, 0, 0);
+                              return Math.round((expDate.getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
                             };
                             return batches
                               .filter(b => b.currentQuantity > 0)
@@ -982,7 +992,7 @@ export const RetailDashboard: React.FC = () => {
                                     </div>
                                     <div className="flex items-center space-x-1.5 pt-1">
                                       <span className={`text-[8.5px] font-mono px-1.5 py-0.5 rounded border ${expLabelColor}`}>
-                                        {daysLeft <= 0 ? "Expired" : daysLeft === 1 ? "Expires Tomorrow!" : `${daysLeft} days remaining`}
+                                        {daysLeft < 0 ? "Expired" : daysLeft === 0 ? "Expires Today!" : daysLeft === 1 ? "Expires Tomorrow!" : `${daysLeft} days remaining`}
                                       </span>
                                       {hasDiscount && (
                                         <span className="text-[8.5px] font-mono text-emerald-600 bg-emerald-500/10 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold">

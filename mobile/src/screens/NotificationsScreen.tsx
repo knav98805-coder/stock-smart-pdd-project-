@@ -4,27 +4,37 @@ import { inventoryApi } from '../lib/api/inventoryApi';
 
 export const NotificationsScreen = () => {
   const [alerts, setAlerts] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    inventoryApi.getProducts().then(products => {
-      const lowStockAlerts = products
-        .filter(p => p.stockLevel <= p.reorderPoint)
-        .map(p => ({
-          id: p.id,
-          title: 'Low Stock Warning',
-          message: `${p.name} (SKU: ${p.sku}) is at ${p.stockLevel} units (reorder point: ${p.reorderPoint}).`,
-          type: 'warning'
-        }));
-      setAlerts(lowStockAlerts);
-    });
+    inventoryApi
+      .getProducts()
+      .then((products) => {
+        const lowStockAlerts = products
+          .filter((p) => p.stockLevel <= p.reorderPoint)
+          .map((p) => ({
+            id: p.id,
+            title: 'Low Stock Warning',
+            message: `${p.name} (SKU: ${p.sku}) is at ${p.stockLevel} units (reorder point: ${p.reorderPoint}).`,
+            type: 'warning',
+          }));
+        setAlerts(lowStockAlerts);
+        setError(null);
+      })
+      .catch((err) => {
+        console.error('Failed to load alerts:', err);
+        setError(err?.message || 'Failed to load alerts');
+      });
   }, []);
 
   return (
     <View style={styles.container}>
       <Text style={styles.header}>Notifications & System Alerts</Text>
+      {error && <Text style={styles.alertMessage}>{error}</Text>}
       <FlatList
         data={alerts}
         keyExtractor={item => item.id}
+        ListEmptyComponent={<Text style={styles.alertMessage}>No active stock alerts.</Text>}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <Text style={styles.alertTitle}>{item.title}</Text>

@@ -7,7 +7,8 @@ export const salesApi = {
     productId: string,
     quantity: number,
     totalPrice?: number,
-    channel: 'In-Store' | 'Hyperlocal App' | 'Online' = 'In-Store'
+    channel: 'In-Store' | 'Hyperlocal App' | 'Online' = 'In-Store',
+    taxTotal: number = 0
   ): Promise<any> {
     const storeId = await storeApi.getCurrentStoreId();
 
@@ -21,7 +22,7 @@ export const salesApi = {
       if (fetchErr || !product) {
         throw new Error('Product not found for sale transaction.');
       }
-      computedTotal = Number(product.price) * quantity;
+      computedTotal = Number(product.price) * quantity + taxTotal;
     }
 
     const idempotencyKey = `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
@@ -34,6 +35,7 @@ export const salesApi = {
       p_total_price: computedTotal,
       p_channel: channel,
       p_idempotency_key: idempotencyKey,
+      p_tax_total: Number(taxTotal.toFixed(2)),
     });
 
     if (error) {

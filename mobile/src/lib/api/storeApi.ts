@@ -21,6 +21,16 @@ export const storeApi = {
     if (error) throw error;
 
     if (!data || data.length === 0) {
+      // Check if user is an active staff member of an existing store (RLS stores_staff_select)
+      const { data: staffStores, error: staffErr } = await supabase
+        .from('stores')
+        .select('id, name, location')
+        .order('created_at', { ascending: true });
+
+      if (!staffErr && staffStores && staffStores.length > 0) {
+        return staffStores;
+      }
+
       const { data: newStore, error: createError } = await supabase
         .from('stores')
         .insert([{
