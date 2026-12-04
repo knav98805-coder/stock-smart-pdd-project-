@@ -39,14 +39,21 @@ jobs:
           if [[ "$TARGET_URL" == *"localhost"* || "$TARGET_URL" == *"127.0.0.1"* ]]; then
             echo "Starting background Express server..."
             npx tsx server.ts &
+            echo "SRV_PID=$!" >> $GITHUB_ENV
+            READY=0
             for i in {1..30}; do
-              if curl -s http://localhost:3000/api/health | grep -q "ok"; then
+              if curl -sf http://localhost:3000/api/health | grep -q "ok"; then
                 echo "Server is ready!"
+                READY=1
                 break
               fi
               echo "Waiting for server to start... ($i/30)"
               sleep 1
             done
+            if [ "$READY" -ne 1 ]; then
+              echo "::error::Express server failed to become healthy within 30s"
+              exit 1
+            fi
           fi
 
       - name: Setup k6
@@ -64,14 +71,19 @@ jobs:
             k6 run --summary-export=summary.json scripts/load-test.js
           fi
 
+      - name: Stop Local API Server
+        if: always() && env.SRV_PID != ''
+        run: |
+          kill "$SRV_PID" 2>/dev/null || true
+
       - name: Parse & Generate Excel & HTML Reports
         id: parse_report
         run: |
           if [ -f "testing/performance/parseK6Summary.js" ]; then
-            node testing/performance/parseK6Summary.js || true
-          fi
-          if [ -f "scripts/parseK6Summary.js" ]; then
-            node scripts/parseK6Summary.js || true
+            (cd testing/performance && npm ci)
+            node testing/performance/parseK6Summary.js
+          elif [ -f "scripts/parseK6Summary.js" ]; then
+            node scripts/parseK6Summary.js
           fi
 
       - name: Upload Test Report Artifacts

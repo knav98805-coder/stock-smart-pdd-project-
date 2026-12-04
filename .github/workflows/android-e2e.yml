@@ -39,7 +39,7 @@ jobs:
       - name: Install Appium Dependencies
         run: |
           if [ -d "testing/mobile-appium" ]; then
-            cd testing/mobile-appium && (npm ci || npm install)
+            cd testing/mobile-appium && npm ci
           elif [ -d "BrainBattleAppium" ]; then
             cd BrainBattleAppium && (npm ci || npm install)
           fi
@@ -54,7 +54,6 @@ jobs:
           (cd mobile && npm audit --audit-level=high)
           if [ -d "testing/mobile-appium" ]; then
             cd testing/mobile-appium
-            npm ci
             node --check config/wdio.conf.js tests/*.test.js
             node reporters/generateReports.js
           elif [ -d "BrainBattleAppium" ]; then
