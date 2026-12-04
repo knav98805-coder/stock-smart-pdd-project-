@@ -1,6 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { vi } from 'vitest';
 
+// Provide safe placeholder Supabase credentials in test environments (e.g. CI without .env)
+if (!process.env.VITE_SUPABASE_URL) {
+  process.env.VITE_SUPABASE_URL = 'https://test-placeholder.supabase.co';
+}
+if (!process.env.VITE_SUPABASE_ANON_KEY) {
+  process.env.VITE_SUPABASE_ANON_KEY = 'test-anon-key-placeholder';
+}
+
 // Mock matchMedia if needed
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

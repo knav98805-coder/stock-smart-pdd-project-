@@ -8,28 +8,41 @@ import rateLimit from 'express-rate-limit';
 
 dotenv.config();
 
+function isValidDistDir(dirPath: string): boolean {
+  try {
+    return (
+      fs.statSync(path.resolve(dirPath, 'index.html')).isFile() &&
+      fs.statSync(path.resolve(dirPath, 'assets')).isDirectory()
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves the static frontend build directory containing index.html and assets/.
  * Handles both development/unbundled layouts and production bundled layouts inside Docker.
  */
 export function resolveDistPath(baseDir: string = __dirname, cwd: string = process.cwd()): string {
-  const candidatePaths = [
-    // 1. Subdirectory 'dist' relative to baseDir (when server.ts is in project root)
-    path.resolve(baseDir, 'dist'),
-    // 2. Subdirectory 'dist' relative to cwd (when running from project root: /app/dist)
-    path.resolve(cwd, 'dist'),
-    // 3. baseDir itself (when server.cjs is executing directly inside dist/: /app/dist)
-    baseDir,
-    // 4. Subdirectory 'dist/client' or 'client' (alternative frontend build layout)
-    path.resolve(cwd, 'dist/client'),
-    path.resolve(baseDir, 'client'),
-  ];
+  const normalizedBaseDir = path.resolve(baseDir);
+  const normalizedCwd = path.resolve(cwd);
+
+  const candidatePaths = Array.from(
+    new Set([
+      // 1. Subdirectory 'dist' relative to baseDir (when server.ts is in project root)
+      path.resolve(normalizedBaseDir, 'dist'),
+      // 2. Subdirectory 'dist' relative to cwd (when running from project root: /app/dist)
+      path.resolve(normalizedCwd, 'dist'),
+      // 3. baseDir itself (when server.cjs is executing directly inside dist/: /app/dist)
+      normalizedBaseDir,
+      // 4. Subdirectory 'dist/client' or 'client' (alternative frontend build layout)
+      path.resolve(normalizedCwd, 'dist/client'),
+      path.resolve(normalizedBaseDir, 'client'),
+    ])
+  );
 
   for (const candidate of candidatePaths) {
-    if (
-      fs.existsSync(path.resolve(candidate, 'index.html')) &&
-      fs.existsSync(path.resolve(candidate, 'assets'))
-    ) {
+    if (isValidDistDir(candidate)) {
       return candidate;
     }
   }
@@ -81,9 +94,17 @@ export function createApp() {
   return app;
 }
 
-export async function setupStaticOrVite(app: express.Express) {
+export interface StaticSetupOptions {
+  baseDir?: string;
+  cwd?: string;
+}
+
+export async function setupStaticOrVite(
+  app: express.Express,
+  options?: StaticSetupOptions
+) {
   if (process.env.NODE_ENV === 'production') {
-    const distPath = resolveDistPath();
+    const distPath = resolveDistPath(options?.baseDir, options?.cwd);
     console.log(`[Production] Serving static frontend from: ${distPath}`);
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
