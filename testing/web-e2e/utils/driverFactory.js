@@ -7,6 +7,10 @@ let driverInstance = null;
 export async function createDriver() {
   const options = new chrome.Options();
 
+  if (process.env.CHROME_BIN) {
+    options.setChromeBinaryPath(process.env.CHROME_BIN);
+  }
+
   if (config.headless) {
     options.addArguments(
       '--headless=new',
@@ -24,10 +28,15 @@ export async function createDriver() {
     );
   }
 
-  const driver = await new Builder()
+  let builder = new Builder()
     .forBrowser('chrome')
-    .setChromeOptions(options)
-    .build();
+    .setChromeOptions(options);
+
+  if (process.env.CHROMEDRIVER_BIN) {
+    builder = builder.setChromeService(new chrome.ServiceBuilder(process.env.CHROMEDRIVER_BIN));
+  }
+
+  const driver = await builder.build();
 
   await driver.manage().setTimeouts({
     implicit: 0,

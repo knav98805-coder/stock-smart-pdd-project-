@@ -99,6 +99,7 @@ export function createApp() {
     return res.status(503).json({
       ready: false,
       databaseConfigured: false,
+      architecture: 'supabase',
       error: 'Missing required Supabase environment configuration.',
       timestamp: new Date().toISOString()
     });

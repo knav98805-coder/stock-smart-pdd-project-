@@ -40,9 +40,11 @@ jobs:
           fi
 
       - name: Setup Chrome & ChromeDriver
-        uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
         with:
           chrome-version: stable
+          install-chromedriver: true
 
       - name: Build Web Application
         env:
@@ -50,18 +52,34 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: npm run build
 
-      - name: Start Background Web Application
+      - name: Execute Selenium E2E Tests
+        id: run_e2e
+        continue-on-error: true
         env:
+          BASE_URL: ${{ github.event.inputs.test_base_url || 'http://localhost:3000' }}
+          HEADLESS: "true"
           NODE_ENV: production
           PORT: "3000"
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+          CHROMEDRIVER_BIN: ${{ steps.setup-chrome.outputs.chromedriver-path }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: |
-          TARGET_URL="${{ github.event.inputs.test_base_url || 'http://localhost:3000' }}"
+          SRV_PID=""
+          cleanup() {
+            if [ -n "$SRV_PID" ]; then
+              kill "$SRV_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          TARGET_URL="${BASE_URL}"
           echo "Target URL is $TARGET_URL"
+          echo "Using CHROME_BIN=${CHROME_BIN} CHROMEDRIVER_BIN=${CHROMEDRIVER_BIN}"
           if [[ "$TARGET_URL" == *"localhost"* || "$TARGET_URL" == *"127.0.0.1"* ]]; then
             echo "Starting built production Express server..."
             node dist/server.cjs &
+            SRV_PID=$!
             READY=0
             for i in {1..30}; do
               if curl -sf http://localhost:3000/api/health | grep -q "ok"; then
@@ -78,13 +96,6 @@ jobs:
             fi
           fi
 
-      - name: Execute Selenium E2E Tests
-        id: run_e2e
-        continue-on-error: true
-        env:
-          BASE_URL: ${{ github.event.inputs.test_base_url || 'http://localhost:3000' }}
-          HEADLESS: "true"
-        run: |
           if [ -d "testing/web-e2e" ]; then
             cd testing/web-e2e
             E2E_EXIT=0

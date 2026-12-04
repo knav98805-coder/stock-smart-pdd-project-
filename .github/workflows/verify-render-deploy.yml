@@ -125,8 +125,14 @@ jobs:
           echo "$API_404_BODY" | grep -q '"API endpoint not found"' || { echo "::error::Expected JSON 404 body, got: $API_404_BODY"; exit 1; }
 
           # Validate /api/ready readiness payload & Helmet nosniff header
+          READY_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/api/ready)
           READY_BODY=$(curl -s http://127.0.0.1:4199/api/ready)
+          if [ "$READY_CODE" != "200" ] && [ "$READY_CODE" != "503" ]; then
+            echo "::error::Expected HTTP 200 or 503 on /api/ready, got $READY_CODE"
+            exit 1
+          fi
           echo "$READY_BODY" | grep -q '"architecture":"supabase"' || { echo "::error::Expected Supabase readiness JSON on /api/ready, got: $READY_BODY"; exit 1; }
+          echo "$READY_BODY" | grep -q '"databaseConfigured":' || { echo "::error::Expected databaseConfigured field on /api/ready, got: $READY_BODY"; exit 1; }
           curl -sI http://127.0.0.1:4199/api/health | grep -qi "x-content-type-options: nosniff" || { echo "::error::Missing Helmet x-content-type-options: nosniff header"; exit 1; }
 
           echo "All container endpoint assertions passed successfully."
