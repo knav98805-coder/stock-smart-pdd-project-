@@ -37,6 +37,15 @@ All 8 workflows under `.github/workflows/` were inspected and remediated to elim
 - [x] **`.github/workflows/deploy.yml`** — *Fixed summary*: Replaced hardcoded `"Passed (Vitest 87/87)"` with `${{ needs.test-and-lint.result }}`.
   - [B] Cloud Run blue-green deploy jobs require `GCP_SA_KEY` / `GCP_PROJECT_ID` secrets (intentionally skipped when absent).
 
+### Live GitHub Actions Execution Record (`deploy-stocksmart-live`, commit `ae461464a9d4639a32eba69e534653ad9b209f7b`)
+- [x] **CI** (`47319710754`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710754)
+- [x] **StockSmart Master CI** (`47319710955`): `success` (Unit & Integration Tests, Static Analysis Web & Mobile, Production Build, Security & Audit Gates) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710955)
+- [x] **Security Review & Vulnerability Audit** (`47319710795`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710795)
+- [x] **Web Selenium E2E Automation Testing** (`47319710653`): `success` (18 real Chrome E2E tests via `browser-actions/setup-chrome@v2` + `CHROMEDRIVER_BIN`, without `|| true`) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710653)
+- [x] **🧪 StockSmart AI — Node 24 & Docker Deployment Verification** (`47319710726`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710726)
+- [x] **Android Appium E2E Automation Testing** (`47319710760`): `success` (`mobile` TypeScript + `npm audit --audit-level=high` + Appium syntax/report integrity) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47319710760)
+- [ ] **Load Test (`load-test.yml`)**: Updated to enforce k6 thresholds without `|| true`; remains `workflow_dispatch` / `main` triggered (not auto-triggered on branch push).
+
 ---
 
 ## 3. Frontend Audit (Pages, Routes, UI Components & State)
