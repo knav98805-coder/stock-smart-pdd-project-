@@ -26,7 +26,7 @@ describe('procurementService', () => {
   });
 
   describe('createPurchaseOrder', () => {
-    it('creates a PO and items properly', async () => {
+    it('creates a DRAFT PO and canonical Phase-22 items properly', async () => {
       const mockPoId = 'po-123';
       
       const mockInsertPO = vi.fn().mockReturnValue({
@@ -48,19 +48,40 @@ describe('procurementService', () => {
       ]);
 
       expect(result).toBe(mockPoId);
-      expect(mockInsertPO).toHaveBeenCalled();
+      expect(mockInsertPO).toHaveBeenCalledWith([
+        expect.objectContaining({
+          store_id: mockStoreId,
+          supplier_id: 'sup-1',
+          status: 'DRAFT',
+          total_amount: 1000,
+          notes: 'Notes'
+        })
+      ]);
       expect(mockInsertItems).toHaveBeenCalledWith([{
         purchase_order_id: mockPoId,
         product_id: 'p1',
-        quantity_ordered: 10,
+        quantity: 10,
         unit_cost: 100
       }]);
     });
   });
 
+  describe('updateOrderStatus', () => {
+    it('routes submitted/SENT status transitions through send_purchase_order RPC', async () => {
+      (supabase.rpc as any).mockResolvedValue({ data: { success: true, status: 'SENT' }, error: null });
+
+      await procurementService.updateOrderStatus('po-1', 'submitted');
+
+      expect(supabase.rpc).toHaveBeenCalledWith('send_purchase_order', {
+        p_store_id: mockStoreId,
+        p_po_id: 'po-1'
+      });
+    });
+  });
+
   describe('receiveStock', () => {
     it('calls the receive_purchase_order RPC', async () => {
-      (supabase.rpc as any).mockResolvedValue({ data: { success: true, new_status: 'received' }, error: null });
+      (supabase.rpc as any).mockResolvedValue({ data: { success: true, new_status: 'RECEIVED' }, error: null });
 
       const result = await procurementService.receiveStock('po-1', 'item-1', 10);
       

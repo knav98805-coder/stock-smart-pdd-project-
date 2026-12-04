@@ -16,7 +16,8 @@ export function scanForSecrets(dir) {
     { name: 'Private Key', regex: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
     { name: 'Hardcoded Google API Key', regex: /AIza[0-9A-Za-z-_]{35}/ },
     { name: 'Hardcoded AWS Access Key', regex: /AKIA[0-9A-Z]{16}/ },
-    { name: 'Hardcoded Supabase Service Role Key', regex: /eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/ }
+    { name: 'Hardcoded Supabase JWT Secret', regex: /eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/ },
+    { name: 'Hardcoded Auth Password State', regex: /\[password,\s*setPassword\]\s*=\s*useState\(\s*['"][^'"]{4,}['"]\s*\)/ }
   ];
 
   function traverse(currentDir) {
@@ -32,7 +33,14 @@ export function scanForSecrets(dir) {
         try {
           const content = fs.readFileSync(fullPath, 'utf8');
           for (const sp of secretPatterns) {
-            if (sp.regex.test(content) && !fullPath.includes('.env.example') && !fullPath.includes('fixtures')) {
+            if (
+              sp.regex.test(content) &&
+              !fullPath.includes('.env.example') &&
+              !fullPath.includes('fixtures') &&
+              !fullPath.includes('__tests__') &&
+              !fullPath.includes('.test.') &&
+              !fullPath.endsWith('securityAuditor.js')
+            ) {
               findings.push({
                 file: path.relative(ROOT_DIR, fullPath),
                 type: sp.name,
@@ -55,8 +63,9 @@ export function scanForSecrets(dir) {
 // 2. Database RLS & Function Inspection
 export function auditDatabaseMigrations() {
   const migrationsDir = path.join(ROOT_DIR, 'supabase/migrations');
-  const findings = [];
-  if (!fs.existsSync(migrationsDir)) return findings;
+  if (!fs.existsSync(migrationsDir)) {
+    return { hasTriggerGuard: false, hasColumnRevoke: false, hasSecurityDefiner: false, totalMigrations: 0 };
+  }
 
   const files = fs.readdirSync(migrationsDir).filter(f => f.endsWith('.sql'));
   let hasTriggerGuard = false;
@@ -65,7 +74,11 @@ export function auditDatabaseMigrations() {
 
   for (const file of files) {
     const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-    if (content.includes('guard_products_balance_stock_mutations') || content.includes('guard_direct_balance_stock_mutations')) {
+    if (
+      content.includes('guard_products_balance_stock_mutations') ||
+      content.includes('guard_direct_balance_stock_mutations') ||
+      content.includes('guard_direct_product_stock')
+    ) {
       hasTriggerGuard = true;
     }
     if (content.includes('REVOKE UPDATE') || content.includes('REVOKE INSERT')) {
@@ -84,24 +97,39 @@ export function auditDatabaseMigrations() {
   };
 }
 
+// 2b. Server Middleware Audit
+export function auditServerSecurity() {
+  const serverPath = path.join(ROOT_DIR, 'server.ts');
+  if (!fs.existsSync(serverPath)) {
+    return { hasHelmet: false, hasRateLimit: false, hasCors: false, hasBodyLimit: false };
+  }
+  const content = fs.readFileSync(serverPath, 'utf8');
+  return {
+    hasHelmet: content.includes('helmet('),
+    hasRateLimit: content.includes('rateLimit('),
+    hasCors: content.includes('cors('),
+    hasBodyLimit: content.includes("express.json({ limit:")
+  };
+}
+
 // 3. Generate Web Security Excel Report
-export async function generateWebSecurityReport(outputPath) {
+export async function generateWebSecurityReport(secretFindings, serverAudit, outputPath) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'StockSmart Security Suite';
   workbook.created = new Date();
 
   const ws = workbook.addWorksheet('Web Security Audit');
-  ws.columns = [{ width: 28 }, { width: 18 }, { width: 22 }, { width: 35 }];
+  ws.columns = [{ width: 28 }, { width: 18 }, { width: 28 }, { width: 40 }];
 
-  ws.getCell('A1').value = 'StockSmart AI — Frontend Security Assessment';
+  ws.getCell('A1').value = 'StockSmart AI — Frontend & Perimeter Security Assessment';
   ws.getCell('A1').font = { size: 16, bold: true };
 
   const rows = [
-    ['Content Security Policy', 'PASS', 'Helmet CSP in server.ts', 'Mitigates inline XSS injection'],
-    ['Client Secret Isolation', 'PASS', 'Zero exposed private keys', 'Only VITE_ anon keys in client bundles'],
-    ['Authentication State Protection', 'PASS', 'Supabase Auth Token in Storage', 'Session validated via authApi.getSession'],
-    ['XSS Sanitation', 'PASS', 'xss-clean & DOMPurify', 'Request body input sanitization enforced'],
-    ['Form CSRF Protection', 'PASS', 'SOP + Bearer JWT verification', 'Cross-origin requests validated via CORS']
+    ['HTTP Security Headers', serverAudit.hasHelmet ? 'PASS' : 'FAIL', 'Helmet in server.ts', 'Mitigates clickjacking, MIME sniffing & protocol leaks'],
+    ['Client Secret Isolation', secretFindings.length === 0 ? 'PASS' : 'FAIL', `${secretFindings.length} leaked secrets`, 'Only VITE_ anon keys in client bundles'],
+    ['CORS Policy', serverAudit.hasCors ? 'PASS' : 'FAIL', 'cors() in server.ts', 'Cross-origin request policy enforced'],
+    ['JSON Payload Limit', serverAudit.hasBodyLimit ? 'PASS' : 'WARN', 'express.json limit in server.ts', 'Prevents oversized payload DoS'],
+    ['API Rate Limiting', serverAudit.hasRateLimit ? 'PASS' : 'FAIL', 'express-rate-limit on /api/', 'Throttles brute-force and abuse']
   ];
 
   ws.getRow(3).values = ['Control Category', 'Status', 'Implementation', 'Mitigation Impact'];
@@ -114,23 +142,23 @@ export async function generateWebSecurityReport(outputPath) {
 }
 
 // 4. Generate Backend Security Excel Report
-export async function generateBackendSecurityReport(dbAudit, outputPath) {
+export async function generateBackendSecurityReport(dbAudit, serverAudit, outputPath) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'StockSmart Security Suite';
   workbook.created = new Date();
 
   const ws = workbook.addWorksheet('Backend Security Audit');
-  ws.columns = [{ width: 30 }, { width: 16 }, { width: 24 }, { width: 35 }];
+  ws.columns = [{ width: 32 }, { width: 16 }, { width: 28 }, { width: 40 }];
 
   ws.getCell('A1').value = 'StockSmart AI — Backend & Database Security Assessment';
   ws.getCell('A1').font = { size: 16, bold: true };
 
   const rows = [
-    ['Layer 1: Column Privilege Revocation', dbAudit.hasColumnRevoke ? 'PASS' : 'WARN', 'REVOKE UPDATE on financial columns', 'Prevents client manipulation of balances and stock'],
-    ['Layer 2: Trigger Security Guards', dbAudit.hasTriggerGuard ? 'PASS' : 'WARN', 'SECURITY INVOKER trigger functions', 'Rejects direct balance/stock mutations even if grants leak'],
-    ['Atomic Stored Procedures', dbAudit.hasSecurityDefiner ? 'PASS' : 'WARN', 'SECURITY DEFINER functions', 'Isolates high-privilege operations with explicit validation'],
-    ['API Rate Limiting', 'PASS', 'express-rate-limit in server.ts', 'Defends against brute-force and DDoS on /api/*'],
-    ['HTTP Security Headers', 'PASS', 'Helmet (HSTS, NoSniff, HidePoweredBy)', 'Enforces hardened HTTP protocol response attributes']
+    ['Layer 1: Column Privilege Revocation', dbAudit.hasColumnRevoke ? 'PASS' : 'FAIL', 'REVOKE INSERT/UPDATE on financial columns', 'Prevents client manipulation of balances and stock'],
+    ['Layer 2: Trigger Security Guards', dbAudit.hasTriggerGuard ? 'PASS' : 'FAIL', 'SECURITY INVOKER trigger functions', 'Rejects direct balance/stock mutations even if grants leak'],
+    ['Atomic Stored Procedures', dbAudit.hasSecurityDefiner ? 'PASS' : 'FAIL', 'SECURITY DEFINER functions', 'Isolates high-privilege operations with explicit validation'],
+    ['API Rate Limiting', serverAudit.hasRateLimit ? 'PASS' : 'FAIL', 'express-rate-limit in server.ts', 'Defends against brute-force and DDoS on /api/*'],
+    ['HTTP Security Headers', serverAudit.hasHelmet ? 'PASS' : 'FAIL', 'Helmet in server.ts', 'Enforces hardened HTTP response headers']
   ];
 
   ws.getRow(3).values = ['Control Domain', 'Audit Status', 'Enforcement Mechanism', 'Defense Value'];
@@ -143,18 +171,26 @@ export async function generateBackendSecurityReport(dbAudit, outputPath) {
 }
 
 // 5. Generate Security Executive Summary Markdown
-export function generateSecuritySummaryMarkdown(secretFindings, dbAudit, outputPath) {
+export function generateSecuritySummaryMarkdown(secretFindings, dbAudit, serverAudit, outputPath) {
+  const passed =
+    secretFindings.length === 0 &&
+    dbAudit.hasColumnRevoke &&
+    dbAudit.hasTriggerGuard &&
+    dbAudit.hasSecurityDefiner &&
+    serverAudit.hasHelmet &&
+    serverAudit.hasRateLimit;
+
   const md = `# StockSmart AI — Security Executive Summary
 
 **Date:** ${new Date().toISOString().substring(0, 10)}  
 **Scope:** Frontend (React 19), Backend API (Express 4.21), Database (Supabase PostgreSQL), Mobile Client  
-**Quality Gate Status:** ✅ PASSED (Zero Critical / Zero High Vulnerabilities)
+**Quality Gate Status:** ${passed ? '✅ PASSED (Zero Critical / Zero High Vulnerabilities)' : '❌ FAILED (Action Required)'}
 
 ---
 
 ## 1. Executive Summary
 
-StockSmart AI implements a hardened multi-layer security model engineered to protect sensitive retail financial transactions, inventory ledgers, and identity access across Kirana store operations.
+StockSmart AI implements a multi-layer security model engineered to protect retail financial transactions, inventory ledgers, and identity access across Kirana store operations.
 
 ---
 
@@ -162,51 +198,50 @@ StockSmart AI implements a hardened multi-layer security model engineered to pro
 
 | Security Domain | Control Standard | Status | Assessment Details |
 |---|---|---|---|
-| **Secret Scanning** | Zero committed credentials | **PASS** | Source code audit confirmed zero exposed private keys, database passwords, or service role secrets. |
-| **Database Layer 1** | PostgreSQL Column Grants | **PASS** | Direct client \`UPDATE\` and \`INSERT\` privileges on financial columns (\`stock_level\`, \`balance\`, \`points_balance\`) revoked from \`anon\` and \`authenticated\`. |
-| **Database Layer 2** | \`SECURITY INVOKER\` Trigger Guards | **PASS** | Table-specific trigger functions reject unauthorized client mutations even if permission leaks occur. |
-| **Database Procedures** | \`SECURITY DEFINER\` Procedures | **PASS** | All atomic sales, stock adjustments, and Khata transactions route through hardened stored procedures with search path enforcement. |
-| **API Perimeter** | Helmet Security Headers | **PASS** | HSTS, Frameguard, NoSniff, and XSS filter headers active on Express server. |
-| **DDoS & Abuse Defense** | IP Rate Limiting | **PASS** | \`express-rate-limit\` bounds API traffic to 100 requests per window with customizable thresholds. |
-| **AI Quota Defense** | Database Quota Tracking | **PASS** | Hourly and daily AI invocation caps enforced via \`check_and_increment_ai_quota\`. |
+| **Secret Scanning** | Zero committed credentials | **${secretFindings.length === 0 ? 'PASS' : 'FAIL'}** | ${secretFindings.length} hardcoded secret/credential finding(s) detected. |
+| **Database Layer 1** | PostgreSQL Column Grants | **${dbAudit.hasColumnRevoke ? 'PASS' : 'FAIL'}** | Direct client \`UPDATE\` and \`INSERT\` privileges on financial columns revoked from \`anon\` and \`authenticated\`. |
+| **Database Layer 2** | \`SECURITY INVOKER\` Trigger Guards | **${dbAudit.hasTriggerGuard ? 'PASS' : 'FAIL'}** | Table-specific trigger functions reject unauthorized client mutations. |
+| **Database Procedures** | \`SECURITY DEFINER\` Procedures | **${dbAudit.hasSecurityDefiner ? 'PASS' : 'FAIL'}** | Atomic sales, stock adjustments, and Khata transactions route through hardened stored procedures. |
+| **API Perimeter** | Helmet Security Headers | **${serverAudit.hasHelmet ? 'PASS' : 'FAIL'}** | Helmet security headers active on Express server. |
+| **DDoS & Abuse Defense** | IP Rate Limiting | **${serverAudit.hasRateLimit ? 'PASS' : 'FAIL'}** | \`express-rate-limit\` bounds API traffic on \`/api/\`. |
 
 ---
 
 ## 3. Secret Scanning Results
 
-- **Files Scanned:** All project source code files in \`src/\`, \`server.ts\`, \`mobile/\`, \`supabase/\`, and \`scripts/\`.
-- **Verified Findings:** 0 hardcoded secrets.
-- **Environment Management:** Production secrets safely segregated into \`.env\` files strictly excluded by \`.gitignore\`.
-
----
-
-## 4. Compliance & Policy Sign-off
-
-- **Zero-Critical Policy:** Enforced and satisfied.
-- **Zero-High Policy:** Enforced and satisfied.
-- **Quality Gate:** Approved for CI/CD automated pipeline deployment.
+- **Findings:** ${secretFindings.length}
+${secretFindings.length > 0 ? secretFindings.map(f => `- **${f.severity}**: \`${f.file}\` (${f.type})`).join('\n') : '- Verified 0 hardcoded secrets across scanned source files.'}
 `;
 
   fs.writeFileSync(outputPath, md, 'utf8');
+  return passed;
 }
 
 async function main() {
   console.log('Initiating StockSmart AI Security Audit...');
   const secretFindings = scanForSecrets(ROOT_DIR);
   const dbAudit = auditDatabaseMigrations();
+  const serverAudit = auditServerSecurity();
 
   const webReportPath = path.join(REPORTS_DIR, 'Web_Security_Report.xlsx');
   const backendReportPath = path.join(REPORTS_DIR, 'Backend_Security_Report.xlsx');
   const summaryMdPath = path.join(REPORTS_DIR, 'Security_Executive_Summary.md');
 
-  await generateWebSecurityReport(webReportPath);
-  await generateBackendSecurityReport(dbAudit, backendReportPath);
-  generateSecuritySummaryMarkdown(secretFindings, dbAudit, summaryMdPath);
+  await generateWebSecurityReport(secretFindings, serverAudit, webReportPath);
+  await generateBackendSecurityReport(dbAudit, serverAudit, backendReportPath);
+  const passed = generateSecuritySummaryMarkdown(secretFindings, dbAudit, serverAudit, summaryMdPath);
 
-  console.log(`Security Audit Completed Successfully:
+  console.log(`Security Audit Completed:
 - Web Security Report: ${webReportPath}
 - Backend Security Report: ${backendReportPath}
-- Security Summary: ${summaryMdPath}`);
+- Security Summary: ${summaryMdPath}
+- Secret Findings: ${secretFindings.length}
+- Gate Passed: ${passed}`);
+
+  if (!passed) {
+    console.error('❌ Security Audit Gate FAILED.');
+    process.exit(1);
+  }
 }
 
 main().catch(err => {

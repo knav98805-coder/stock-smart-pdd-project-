@@ -8,9 +8,9 @@ on:
         required: false
         default: 'http://localhost:3000'
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
 
 jobs:
   selenium-e2e:
@@ -45,23 +45,37 @@ jobs:
           chrome-version: stable
 
       - name: Build Web Application
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: npm run build
 
       - name: Start Background Web Application
+        env:
+          NODE_ENV: production
+          PORT: "3000"
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: |
           TARGET_URL="${{ github.event.inputs.test_base_url || 'http://localhost:3000' }}"
           echo "Target URL is $TARGET_URL"
           if [[ "$TARGET_URL" == *"localhost"* || "$TARGET_URL" == *"127.0.0.1"* ]]; then
-            echo "Starting background Express/Vite server..."
-            npx tsx server.ts &
+            echo "Starting built production Express server..."
+            node dist/server.cjs &
+            READY=0
             for i in {1..30}; do
-              if curl -s http://localhost:3000/api/health | grep -q "ok"; then
+              if curl -sf http://localhost:3000/api/health | grep -q "ok"; then
                 echo "Web application server is ready!"
+                READY=1
                 break
               fi
               echo "Waiting for app to start... ($i/30)"
               sleep 1
             done
+            if [ "$READY" -ne 1 ]; then
+              echo "::error::Server failed to become healthy within 30s"
+              exit 1
+            fi
           fi
 
       - name: Execute Selenium E2E Tests
@@ -73,11 +87,13 @@ jobs:
         run: |
           if [ -d "testing/web-e2e" ]; then
             cd testing/web-e2e
-            npx mocha --timeout 60000 --exit "tests/**/*.test.js" || true
+            E2E_EXIT=0
+            npx mocha --timeout 60000 --exit "tests/**/*.test.js" || E2E_EXIT=$?
             node reporters/generateReports.js || true
+            exit $E2E_EXIT
           elif [ -d "BrainBattleE2E" ]; then
             cd BrainBattleE2E
-            npm test || true
+            npm test
           fi
 
       - name: Upload Test Report Artifacts (Excel, HTML & Screenshots)

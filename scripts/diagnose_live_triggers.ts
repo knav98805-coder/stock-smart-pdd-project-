@@ -4,8 +4,13 @@ dotenv.config();
 
 const url = process.env.VITE_SUPABASE_URL || 'https://dsshzxopmfxzzihhiopi.supabase.co';
 const key = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_nS_gWJnmUoR1XFs-yFUqcw_NSwwgsxd';
-const email = process.env.TEST_EMAIL || 'fstocksmart@gmail.com';
-const password = process.env.TEST_PASSWORD || 'CtjAVgnd36A@HS3';
+const email = process.env.TEST_EMAIL || '';
+const password = process.env.TEST_PASSWORD || '';
+
+if (!email || !password) {
+  console.error('TEST_EMAIL and TEST_PASSWORD environment variables are required.');
+  process.exit(1);
+}
 
 async function diagnose() {
   console.log('--- Diagnosing Live Database Triggers and Function Behavior ---');

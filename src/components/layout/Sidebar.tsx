@@ -11,11 +11,25 @@ import {
   BarChart3, 
   Settings, 
   Truck,
-  X
+  X,
+  Clock,
+  TrendingUp,
+  CreditCard
 } from 'lucide-react';
 
 export type ActiveTab = 'dashboard' | 'marketplace' | 'assistant';
-export type DashboardSection = 'overview' | 'inventory' | 'khata' | 'rbac' | 'reports' | 'settings' | 'suppliers' | 'audit';
+export type DashboardSection =
+  | 'overview'
+  | 'inventory'
+  | 'pos'
+  | 'expiry'
+  | 'forecasts'
+  | 'khata'
+  | 'rbac'
+  | 'reports'
+  | 'settings'
+  | 'suppliers'
+  | 'audit';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -128,6 +142,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => navigateTo('dashboard', 'inventory')} 
             />
             <NavItem 
+              icon={CreditCard} 
+              label="Point of Sale" 
+              isActive={isDashboardActive && dashboardSection === 'pos'} 
+              onClick={() => navigateTo('dashboard', 'pos')} 
+            />
+            <NavItem 
+              icon={Clock} 
+              label="Expiry & Markdowns" 
+              isActive={isDashboardActive && dashboardSection === 'expiry'} 
+              onClick={() => navigateTo('dashboard', 'expiry')} 
+            />
+            <NavItem 
               icon={Truck} 
               label="Suppliers" 
               isActive={isDashboardActive && dashboardSection === 'suppliers'} 
@@ -136,6 +162,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </NavGroup>
 
           <NavGroup title="Intelligence">
+            <NavItem 
+              icon={TrendingUp} 
+              label="Demand Forecasts" 
+              isActive={isDashboardActive && dashboardSection === 'forecasts'} 
+              onClick={() => navigateTo('dashboard', 'forecasts')} 
+            />
             <NavItem 
               icon={Sparkles} 
               label="AI Assistant" 

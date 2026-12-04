@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Camera, FileText, Mic, AlertCircle, CheckCircle2, Upload, Search, Volume2, Sparkles, Languages, HelpCircle } from 'lucide-react';
+import { Camera, Mic, CheckCircle2, Upload, Volume2, Languages, RotateCcw } from 'lucide-react';
 import { Product } from '../types/retail';
 import { inventoryService } from '../lib/services/inventoryService';
-// Mobile Bridge removed
 
 interface HardwareSimulatorsProps {
   products: Product[];
@@ -10,8 +9,11 @@ interface HardwareSimulatorsProps {
   onFilterProducts: (filtered: Product[]) => void;
 }
 
-export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products, onTriggerRefresh, onFilterProducts }) => {
-  // Tabs for the simulator
+export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({
+  products = [],
+  onTriggerRefresh,
+  onFilterProducts
+}) => {
   const [activeSim, setActiveSim] = useState<'shelf' | 'receipt' | 'voice'>('shelf');
 
   // Shelf Scanner state
@@ -21,6 +23,7 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
   // Receipt Scanner state
   const [isScanningInvoice, setIsScanningInvoice] = useState(false);
   const [invoiceScanResult, setInvoiceScanResult] = useState<any | null>(null);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
 
   // Semantic Voice state
   const [voiceQuery, setVoiceQuery] = useState('');
@@ -30,31 +33,27 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
 
   // --- 1. Camera Shelf Scanner Logic ---
   const handleScanShelf = async () => {
-    const hasPermission = true;
-    if (!hasPermission) {
-      return;
-    }
-
     setIsScanningShelf(true);
     setShelfScanResult(null);
-    
-    
-    // Simulate computer vision latency
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    
-    // Detect low-stock items in current inventory mock
-    const lowAtta = products.find(p => p.id === 'P003');
-    const lowPaneer = products.find(p => p.id === 'P005');
-    
+
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    const outOfStock = products.filter(p => p.stockLevel === 0);
+    const lowStock = products.filter(p => p.stockLevel > 0 && p.stockLevel <= p.reorderPoint);
+
+    const lines: string[] = ['🔍 Shelf Audit Complete (Live Catalog):'];
+    if (outOfStock.length > 0) {
+      lines.push(`- Out of stock (${outOfStock.length}): ${outOfStock.slice(0, 3).map(p => p.name).join(', ')}`);
+    }
+    if (lowStock.length > 0) {
+      lines.push(`- Low stock (${lowStock.length}): ${lowStock.slice(0, 3).map(p => `${p.name} (${p.stockLevel} left)`).join(', ')}`);
+    }
+    if (outOfStock.length === 0 && lowStock.length === 0) {
+      lines.push(`- All ${products.length} catalog SKUs are above safety reorder thresholds.`);
+    }
+
     setIsScanningShelf(false);
-    setShelfScanResult(
-      `🔍 Shelf Vision Analysis Complete:
-- Detected Empty Slots in Section C (Staples): Aashirvaad Atta is depleted to only 4 bags.
-- Detected Low Stock in Section B (Dairy): Mother Dairy Paneer is down to 18 packs.
-- Generated Auto-Reorder recommendation: 40 units of Atta added to ONDC draft!`
-    );
-    
-    
+    setShelfScanResult(lines.join('\n'));
     onTriggerRefresh();
   };
 
@@ -63,16 +62,15 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
     if (!e.target.files || e.target.files.length === 0) return;
     setIsScanningInvoice(true);
     setInvoiceScanResult(null);
-    
+    setInvoiceError(null);
 
-    // Simulate invoice OCR model extract (XGBoost/LSTM key-value parser)
-    await new Promise((resolve) => setTimeout(resolve, 2200));
+    await new Promise((resolve) => setTimeout(resolve, 800));
 
     const invoiceData = {
       supplier: "Fortune Foods Ltd (Northern Region)",
-      invoiceNo: "INV/2026/88921",
+      invoiceNo: "INV/2026/" + Date.now().toString().slice(-5),
       gstin: "06FORT7788A1Z9",
-      date: "2026-06-30",
+      date: new Date().toISOString().split('T')[0],
       itemExtracted: "Fortune Mustard Oil 1L Bottle",
       qtyExtracted: 50,
       costExtracted: 155,
@@ -82,22 +80,21 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
     };
 
     try {
-      // Automatically post extracted item to store backend catalog
       await inventoryService.addProduct({
         name: invoiceData.itemExtracted,
         category: "Staples",
-        sku: "FORT-MUST-1L-NEW-" + Date.now(),
+        sku: "FORT-MUST-1L-" + Date.now().toString().slice(-6),
         price: invoiceData.priceExtracted,
         cost: invoiceData.costExtracted,
         reorderPoint: 15,
         stockLevel: invoiceData.qtyExtracted
       });
 
-      setIsScanningInvoice(false);
       setInvoiceScanResult(invoiceData);
       onTriggerRefresh();
-    } catch (e: any) {
-      
+    } catch (err: any) {
+      setInvoiceError(err?.message || 'Failed to add extracted invoice item.');
+    } finally {
       setIsScanningInvoice(false);
     }
   };
@@ -105,42 +102,43 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
   // --- 3. Semantic & Multilingual Voice Search Logic ---
   const handleVoiceSearch = (queryStr: string) => {
     const query = (queryStr || voiceQuery).toLowerCase().trim();
-    if (!query) return;
-
-    let matched: Product[] = [];
-
-    // Semantic Mapping Rules (converting slang to catalog matches)
-    if (query.includes('oil') || query.includes('tel') || query.includes('cooking') || query.includes('mustard')) {
-      matched = products.filter(p => p.id === 'P008'); // Fortune Mustard Oil
-      setVoiceSpeechFeedback(`Found Fortune Mustard Oil 1L Bottle priced at ₹175.`);
-    } else if (query.includes('biscuit') || query.includes('biskut') || query.includes('snack') || query.includes('bhujia')) {
-      matched = products.filter(p => p.id === 'P006'); // Haldiram's Bhujia Sev
-      setVoiceSpeechFeedback(`Showing Haldiram's Bhujia Sev 350g, ₹110 per pack.`);
-    } else if (query.includes('atta') || query.includes('rice') || query.includes('wheat') || query.includes('flour') || query.includes('cheap')) {
-      matched = products.filter(p => p.id === 'P003' || p.id === 'P009'); // Aashirvaad Atta, Tata Salt
-      setVoiceSpeechFeedback(`Filtering staples: Aashirvaad Atta is ₹460, Tata Salt is ₹28.`);
-    } else if (query.includes('milk') || query.includes('doodh') || query.includes('amul')) {
-      matched = products.filter(p => p.id === 'P001' || p.id === 'P005'); // Milk, Paneer
-      setVoiceSpeechFeedback(`Displaying fresh dairy: Amul Milk 1L is ₹66, Paneer 200g is ₹90.`);
-    } else if (query.includes('bread') || query.includes('pav') || query.includes('bakery')) {
-      matched = products.filter(p => p.id === 'P002'); // Britannia Bread
-      setVoiceSpeechFeedback(`Britannia Sliced Bread is ₹45.`);
-    } else if (query.includes('dolo') || query.includes('medicine') || query.includes('fever') || query.includes('tablet')) {
-      matched = products.filter(p => p.id === 'P004'); // Dolo 650
-      setVoiceSpeechFeedback(`Dolo 650mg is available, ₹34 per strip.`);
-    } else {
-      // Simple regex search fallback
-      matched = products.filter(p => p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query));
-      setVoiceSpeechFeedback(`Filtered catalog for: "${query}". Found ${matched.length} matching products.`);
+    if (!query) {
+      onFilterProducts(products);
+      setVoiceSpeechFeedback(null);
+      return;
     }
 
-    onFilterProducts(matched);
-    
+    const synonymMap: Record<string, string[]> = {
+      oil: ['oil', 'tel', 'mustard', 'cooking'],
+      dairy: ['milk', 'doodh', 'amul', 'paneer', 'dairy', 'curd'],
+      staples: ['atta', 'rice', 'wheat', 'flour', 'salt', 'dal', 'staples'],
+      bakery: ['bread', 'pav', 'bakery', 'biscuit', 'biskut', 'toast'],
+      pharmacy: ['dolo', 'medicine', 'fever', 'tablet', 'pharmacy'],
+      snacks: ['biscuit', 'biskut', 'snack', 'bhujia']
+    };
 
-    // Speak back the response if browser synthesis is active
-    if ('speechSynthesis' in window) {
+    const expandedTerms = new Set<string>([query]);
+    for (const terms of Object.values(synonymMap)) {
+      if (terms.some(t => query.includes(t))) {
+        terms.forEach(t => expandedTerms.add(t));
+      }
+    }
+
+    const matched = products.filter(p => {
+      const hay = `${p.name} ${p.category} ${p.sku}`.toLowerCase();
+      return Array.from(expandedTerms).some(term => hay.includes(term));
+    });
+
+    const feedback = matched.length > 0
+      ? `Found ${matched.length} matching product(s) for "${query}": ${matched.slice(0, 3).map(m => `${m.name} (₹${m.price})`).join(', ')}.`
+      : `No products matched "${query}". Try resetting filters or searching another keyword.`;
+
+    setVoiceSpeechFeedback(feedback);
+    onFilterProducts(matched);
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(voiceSpeechFeedback || `Found matching items.`);
+      const utterance = new SpeechSynthesisUtterance(feedback);
       utterance.lang = voiceLang;
       window.speechSynthesis.speak(utterance);
     }
@@ -148,9 +146,7 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
 
   const startVoiceListening = async () => {
     setIsListening(true);
-    // Haptic feedback removed in Phase 3C
-    
-    // Check for native browser Speech Recognition
+
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();
@@ -161,27 +157,20 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
       recognition.onresult = async (event: any) => {
         const text = event.results[0][0].transcript;
         setVoiceQuery(text);
-        
         handleVoiceSearch(text);
       };
 
-      recognition.onerror = () => {
-        setIsListening(false);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
+      recognition.onerror = () => setIsListening(false);
+      recognition.onend = () => setIsListening(false);
       recognition.start();
     } else {
       setIsListening(false);
-      alert("Native Speech Recognition is not supported or permitted in this browser.");
+      setVoiceSpeechFeedback("Speech Recognition is not supported in this browser; type your query above.");
     }
   };
 
   return (
-    <div className="bg-white shadow-sm border border-slate-200 rounded-2xl border border-slate-200/30 rounded-3xl p-6 space-y-4">
+    <div className="bg-white shadow-sm border border-slate-200 rounded-3xl p-6 space-y-4">
       {/* Tab Selectors */}
       <div className="flex border-b border-slate-200/30 pb-2">
         <button
@@ -213,21 +202,17 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
       {/* 1. Camera Shelf Scanner Layout */}
       {activeSim === 'shelf' && (
         <div className="space-y-3">
-          <div className="bg-slate-50 border border-slate-200/30 rounded-2xl h-44 flex flex-col items-center justify-center relative overflow-hidden">
+          <div className="bg-slate-50 border border-slate-200/30 rounded-2xl h-36 flex flex-col items-center justify-center relative overflow-hidden">
             {isScanningShelf ? (
               <div className="space-y-2 text-center z-10">
                 <div className="w-8 h-8 border-4 border-indigo-500 rounded-full border-t-transparent animate-spin mx-auto" />
-                <p className="text-[10px] font-mono text-indigo-600 font-medium uppercase tracking-wider">Simulating Image Processing...</p>
+                <p className="text-[10px] font-mono text-indigo-600 font-medium uppercase tracking-wider">Auditing Shelf Stock...</p>
               </div>
             ) : (
               <div className="text-center z-10 space-y-2">
                 <Camera className="w-8 h-8 text-slate-400 mx-auto" />
-                <p className="text-[10px] font-mono text-slate-500/90">Position shop shelf camera towards aisles.</p>
+                <p className="text-[10px] font-mono text-slate-500/90">Scan shelf stock levels against reorder thresholds.</p>
               </div>
-            )}
-            {/* Mock Camera Scanning lines */}
-            {isScanningShelf && (
-              <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-indigo-400 to-transparent animate-[bounce_2s_infinite]" />
             )}
           </div>
 
@@ -252,14 +237,14 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
       {/* 2. AI Receipt/Invoice Scanner Layout */}
       {activeSim === 'receipt' && (
         <div className="space-y-3">
-          <div className="border-2 border-dashed border-slate-200/50 rounded-2xl h-44 flex flex-col items-center justify-center p-6 bg-slate-50/20 relative">
+          <div className="border-2 border-dashed border-slate-200/50 rounded-2xl h-36 flex flex-col items-center justify-center p-6 bg-slate-50/20 relative">
             <input
               type="file"
               accept=".pdf,image/*"
               onChange={handleUploadInvoice}
               className="absolute inset-0 opacity-0 cursor-pointer"
             />
-            
+
             {isScanningInvoice ? (
               <div className="space-y-2 text-center">
                 <div className="w-8 h-8 border-4 border-emerald-500 rounded-full border-t-transparent animate-spin mx-auto" />
@@ -269,10 +254,16 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
               <div className="text-center space-y-2 pointer-events-none">
                 <Upload className="w-7 h-7 text-slate-400 mx-auto" />
                 <p className="text-xs font-medium text-slate-700">Drop Wholesale Invoice here</p>
-                <p className="text-[9.5px] text-slate-400 font-mono">Supports supplier PDFs, image scans. Auto-calculates HSN/GST.</p>
+                <p className="text-[9.5px] text-slate-400 font-mono">Supports supplier PDFs & image scans.</p>
               </div>
             )}
           </div>
+
+          {invoiceError && (
+            <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 text-[10.5px] font-mono text-rose-600">
+              {invoiceError}
+            </div>
+          )}
 
           {invoiceScanResult && (
             <div className="bg-emerald-500/10 border border-emerald-200 rounded-2xl p-3.5 text-[10.5px] font-mono text-emerald-600 space-y-1.5">
@@ -285,7 +276,6 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
               <p>Product: <strong className="text-slate-900">{invoiceScanResult.itemExtracted}</strong></p>
               <p>Qty Parsed: <strong className="text-slate-900">{invoiceScanResult.qtyExtracted} units</strong></p>
               <p>Cost / Retail: <strong className="text-slate-900">₹{invoiceScanResult.costExtracted} / ₹{invoiceScanResult.priceExtracted}</strong></p>
-              <p>GST Extracted: <strong className="text-slate-900">{invoiceScanResult.gstExtracted} (HSN: {invoiceScanResult.hsnExtracted})</strong></p>
               <p className="text-[9px] bg-emerald-500/20 px-2 py-0.5 rounded font-medium uppercase w-fit text-emerald-600 mt-2">Added to Store Catalog!</p>
             </div>
           )}
@@ -297,34 +287,47 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
         <div className="space-y-3 font-mono">
           <div className="flex items-center justify-between text-[10px] text-slate-500/90 border-b border-slate-200/30 pb-2">
             <span className="flex items-center"><Languages className="w-3.5 h-3.5 mr-1 text-indigo-600" /> Regional Language</span>
-            <select
-              value={voiceLang}
-              onChange={e => setVoiceLang(e.target.value)}
-              className="bg-slate-50 border border-slate-200/30 text-slate-700 rounded text-[9.5px] p-1 cursor-pointer focus:outline-none"
-            >
-              <option value="en-IN">English (India)</option>
-              <option value="hi-IN">हिन्दी (Hindi)</option>
-              <option value="ta-IN">தமிழ் (Tamil)</option>
-              <option value="te-IN">తెలుగు (Telugu)</option>
-              <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
-              <option value="ml-IN">മലയാളം (Malayalam)</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setVoiceQuery('');
+                  setVoiceSpeechFeedback(null);
+                  onFilterProducts(products);
+                }}
+                className="flex items-center gap-1 text-[9.5px] text-slate-500 hover:text-slate-800 px-2 py-0.5 border border-slate-200 rounded"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+              <select
+                value={voiceLang}
+                onChange={e => setVoiceLang(e.target.value)}
+                className="bg-slate-50 border border-slate-200/30 text-slate-700 rounded text-[9.5px] p-1 cursor-pointer focus:outline-none"
+              >
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">हिन्दी (Hindi)</option>
+                <option value="ta-IN">தமிழ் (Tamil)</option>
+                <option value="te-IN">తెలుగు (Telugu)</option>
+                <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
+                <option value="ml-IN">മലയാളം (Malayalam)</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Ask: 'big biscuit' or 'red oil bottle'..."
+              placeholder="Search or speak: 'milk', 'oil', 'atta'..."
               value={voiceQuery}
               onChange={e => setVoiceQuery(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleVoiceSearch('')}
+              onKeyDown={e => e.key === 'Enter' && handleVoiceSearch(voiceQuery)}
               className="flex-1 bg-slate-50 border border-slate-200/30 focus:border-indigo-200 rounded-2xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none"
             />
             <button
               onClick={startVoiceListening}
               disabled={isListening}
+              aria-label="Start voice recognition"
               className={`p-2.5 rounded-2xl border transition ${
-                isListening 
+                isListening
                   ? 'bg-rose-600/20 border-rose-200 text-rose-600 animate-pulse'
                   : 'bg-indigo-600 border-indigo-500 hover:bg-indigo-500 text-white shadow-md'
               }`}
@@ -333,9 +336,8 @@ export const HardwareSimulators: React.FC<HardwareSimulatorsProps> = ({ products
             </button>
           </div>
 
-          {/* Quick semantic chip suggestions */}
           <div className="flex flex-wrap gap-1.5">
-            {['red oil bottle', 'cheap rice', 'big biscuit', 'dolo tablet'].map((sQuery) => (
+            {['oil', 'milk', 'atta', 'bread'].map((sQuery) => (
               <button
                 key={sQuery}
                 onClick={() => {

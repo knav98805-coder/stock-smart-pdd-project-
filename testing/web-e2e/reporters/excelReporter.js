@@ -229,7 +229,9 @@ export class SeleniumExcelReporter {
     ];
     styleTable(ws8, 3, ['Environment Attribute', 'Configured Value', 'Operational Note'], browserRows);
 
-    await workbook.xlsx.writeFile(outputPath);
+    const tmpPath = `${outputPath}.tmp-${process.pid}.xlsx`;
+    await workbook.xlsx.writeFile(tmpPath);
+    fs.renameSync(tmpPath, outputPath);
     console.log(`[Excel Report Generated]: ${outputPath}`);
     return outputPath;
   }

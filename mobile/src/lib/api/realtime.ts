@@ -29,6 +29,11 @@ class CentralizedRealtimeManager {
       )
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'inventory_batches' },
+        (payload) => onUpdate('inventory_batches', payload)
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'batches', filter: `store_id=eq.${storeId}` },
         (payload) => onUpdate('batches', payload)
       )

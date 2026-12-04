@@ -45,7 +45,7 @@ export const inventoryService = {
     return data || [];
   },
 
-  async adjustStock(productId: string, action: 'add' | 'deduct', quantity: number): Promise<void> {
+  async adjustStock(productId: string, action: 'add' | 'deduct', quantity: number, notes: string = 'Manual stock adjustment'): Promise<void> {
     const storeId = await storeService.getCurrentStoreId();
 
     const { data, error } = await supabase.rpc('process_stock_adjustment', {
@@ -53,7 +53,7 @@ export const inventoryService = {
       p_product_id: productId,
       p_action: action,
       p_quantity: quantity,
-      p_notes: 'Manual stock adjustment',
+      p_notes: notes,
       p_idempotency_key: crypto.randomUUID()
     });
 
@@ -80,7 +80,6 @@ export const inventoryService = {
         price: productPayload.price,
         selling_price: (productPayload as any).sellingPrice ?? productPayload.price ?? 0,
         cost: productPayload.cost,
-        stock_level: productPayload.stockLevel,
         reorder_point: productPayload.reorderPoint,
         is_fresh_product: productPayload.category === 'Dairy' || productPayload.category === 'Bakery'
       }])
@@ -93,15 +92,12 @@ export const inventoryService = {
     }
 
     if (productPayload.stockLevel && productPayload.stockLevel > 0 && insertedProduct) {
-      const { data: { user } } = await supabase.auth.getUser();
-      await supabase.from('stock_movements').insert([{
-        store_id: storeId,
-        product_id: insertedProduct.id,
-        movement_type: 'RESTOCK',
-        quantity_changed: productPayload.stockLevel,
-        resulting_quantity: productPayload.stockLevel,
-        reference_id: 'Initial stock on product creation'
-      }]);
+      await this.adjustStock(
+        insertedProduct.id,
+        'add',
+        Number(productPayload.stockLevel),
+        'Initial stock on product creation'
+      );
     }
   },
 
@@ -117,7 +113,6 @@ export const inventoryService = {
       dbUpdates.selling_price = (updates as any).sellingPrice ?? updates.price;
     }
     if (updates.cost !== undefined) dbUpdates.cost = updates.cost;
-    if (updates.stockLevel !== undefined) dbUpdates.stock_level = updates.stockLevel;
     if (updates.reorderPoint !== undefined) dbUpdates.reorder_point = updates.reorderPoint;
     
     // Also update fresh flag based on category if provided
@@ -132,28 +127,27 @@ export const inventoryService = {
       if (p) oldStock = p.stock_level;
     }
 
-    const { error } = await supabase
-      .from('products')
-      .update(dbUpdates)
-      .eq('id', id)
-      .eq('store_id', storeId); // Ensure RLS scoping explicitly in case
+    if (Object.keys(dbUpdates).length > 0) {
+      const { error } = await supabase
+        .from('products')
+        .update(dbUpdates)
+        .eq('id', id)
+        .eq('store_id', storeId);
 
-    if (error) {
-      console.error('Failed to update product:', error);
-      throw new Error(`Failed to update product. Error: ${error.message}`);
+      if (error) {
+        console.error('Failed to update product:', error);
+        throw new Error(`Failed to update product. Error: ${error.message}`);
+      }
     }
 
     if (updates.stockLevel !== undefined && updates.stockLevel !== oldStock) {
       const qtyChanged = updates.stockLevel - oldStock;
-      const { data: { user } } = await supabase.auth.getUser();
-      await supabase.from('stock_movements').insert([{
-        store_id: storeId,
-        product_id: id,
-        movement_type: 'ADJUSTMENT',
-        quantity_changed: qtyChanged,
-        resulting_quantity: updates.stockLevel,
-        reference_id: 'Product edit adjustment'
-      }]);
+      await this.adjustStock(
+        id,
+        qtyChanged > 0 ? 'add' : 'deduct',
+        Math.abs(qtyChanged),
+        'Product edit adjustment'
+      );
     }
   },
 
@@ -164,7 +158,7 @@ export const inventoryService = {
       .from('products')
       .delete()
       .eq('id', id)
-      .eq('store_id', storeId); // Ensure RLS scoping explicitly
+      .eq('store_id', storeId);
 
     if (error) {
       console.error('Failed to delete product:', error);
@@ -173,118 +167,78 @@ export const inventoryService = {
   },
 
   async getBatches(): Promise<InventoryBatch[]> {
-    const { data, error } = await supabase
-      .from('batches')
+    let { data, error } = await supabase
+      .from('inventory_batches')
       .select('*, products(name, price)')
       .order('expiry_date', { ascending: true });
+
+    if (error) {
+      const fallback = await supabase
+        .from('batches')
+        .select('*, products(name, price)')
+        .order('expiry_date', { ascending: true });
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       console.error('Error fetching batches:', error);
       throw new Error('Failed to load inventory batches.');
     }
 
-    return (data || []).map((row: any) => {
-      // Calculate dynamic discount based on expiry (just like FE simulation)
-      const expiryDate = new Date(row.expiry_date);
-      const today = new Date();
-      const diffTime = Math.abs(expiryDate.getTime() - today.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      
-      let discountRate = 0;
-      if (diffDays <= 1) discountRate = 0.50;
-      else if (diffDays <= 3) discountRate = 0.25;
-      else if (diffDays <= 5) discountRate = 0.10;
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
 
-      const originalPrice = row.products?.price || 0;
-      const discountedPrice = originalPrice * (1 - discountRate);
+    return (data || []).map((row: any) => {
+      const diffDays = row.expiry_date
+        ? Math.ceil((new Date(row.expiry_date).getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24))
+        : 999;
+
+      let discountRate = 0;
+      if (diffDays > 0 && diffDays <= 1) discountRate = 0.50;
+      else if (diffDays > 1 && diffDays <= 3) discountRate = 0.25;
+      else if (diffDays > 3 && diffDays <= 5) discountRate = 0.10;
+
+      const currentQuantity = Number(row.quantity ?? row.current_quantity ?? 0);
+      const initialQuantity = Number(row.initial_quantity ?? currentQuantity);
+      const originalPrice = Number(row.products?.price || 0);
+      const discountedPrice = Number((originalPrice * (1 - discountRate)).toFixed(2));
 
       return {
         id: row.id,
         productId: row.product_id,
         productName: row.products?.name || 'Unknown',
-        batchNumber: row.batch_number,
-        expiryDate: row.expiry_date,
-        initialQuantity: row.initial_quantity,
-        currentQuantity: row.current_quantity,
-        originalPrice: originalPrice,
-        discountRate: discountRate,
-        discountedPrice: discountedPrice
+        batchNumber: row.batch_number || 'DEFAULT',
+        expiryDate: row.expiry_date || '',
+        initialQuantity,
+        currentQuantity,
+        originalPrice,
+        discountRate,
+        discountedPrice
       };
     });
   },
 
   async addBatch(productId: string, batchNumber: string, quantity: number, expiryDate: string): Promise<void> {
-    const storeId = await storeService.getCurrentStoreId();
-
-    const { data: insertedBatch, error } = await supabase
-      .from('batches')
-      .insert([{
-        store_id: storeId,
-        product_id: productId,
-        batch_number: batchNumber,
-        initial_quantity: quantity,
-        current_quantity: quantity,
-        expiry_date: expiryDate
-      }])
-      .select('id')
-      .single();
-
-    if (error) {
-      console.error('Failed to add batch:', error);
-      throw new Error(`Failed to add batch. Error: ${error.message}`);
-    }
-
-    // Update parent product stock explicitly (RLS scopes this inherently since store_id is checked in policy, but let's be safe)
-    const { data: currentStock, error: stockFetchError } = await supabase
-      .from('products')
-      .select('stock_level')
-      .eq('id', productId)
-      .eq('store_id', storeId)
-      .single();
-
-    if (!stockFetchError && currentStock) {
-      const newStock = currentStock.stock_level + quantity;
-      await supabase
-        .from('products')
-        .update({ stock_level: newStock })
-        .eq('id', productId)
-        .eq('store_id', storeId);
-
-      const { data: { user } } = await supabase.auth.getUser();
-      await supabase.from('stock_movements').insert([{
-        store_id: storeId,
-        product_id: productId,
-        movement_type: 'RESTOCK',
-        quantity_changed: quantity,
-        resulting_quantity: newStock,
-        reference_id: `New batch ${batchNumber} added`
-      }]);
-    }
+    await this.adjustStock(
+      productId,
+      'add',
+      quantity,
+      `Batch ${batchNumber} added (Expiry: ${expiryDate})`
+    );
   },
 
   async markBatchExpired(batchId: string, productId: string, currentQty: number): Promise<void> {
     const storeId = await storeService.getCurrentStoreId();
 
-    // 1. Update batch current_quantity to 0
-    const { error: batchError } = await supabase
-      .from('batches')
-      .update({ current_quantity: 0 })
-      .eq('id', batchId)
-      .eq('store_id', storeId);
-
-    if (batchError) {
-      console.error('Failed to update batch:', batchError);
-      throw new Error('Failed to update batch status.');
-    }
-
-    // 2. Deduct from total stock
     const { data, error } = await supabase.rpc('process_stock_adjustment', {
       p_store_id: storeId,
       p_product_id: productId,
       p_action: 'deduct',
       p_quantity: currentQty,
       p_notes: `Batch ${batchId} marked as expired`,
-      p_idempotency_key: crypto.randomUUID()
+      p_idempotency_key: crypto.randomUUID(),
+      p_batch_id: batchId
     });
 
     if (error) {

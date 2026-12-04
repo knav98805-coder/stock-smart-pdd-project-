@@ -1,47 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppShell } from './layout/AppShell';
-import { Card, CardHeader, CardTitle, CardContent } from './ui/Card';
+import { DashboardSection } from './layout/Sidebar';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
 import { EmptyState } from './ui/EmptyState';
 import { DashboardPageHeader } from './dashboard/DashboardPageHeader';
 import { MetricCard } from './dashboard/MetricCard';
 import { OperationsGuidanceCard } from './dashboard/OperationsGuidanceCard';
-import { Download, Upload,
-  Package,
+import {
   AlertTriangle,
   ShoppingBag,
   TrendingUp,
   RotateCcw,
   Plus,
-  Zap,
-  BarChart2,
-  Trash2,
-  FileSpreadsheet,
   AlertOctagon,
   CheckCircle2,
   Tag,
   DollarSign,
   Activity,
-  User,
   Sparkles,
   Shield,
   Wifi,
   WifiOff,
   Type as FontIcon,
-  ChevronDown,
-  Sparkle,
   Box,
-  ScanBarcode
+  ScanBarcode,
+  History
 } from 'lucide-react';
 import { Product, InventoryBatch, SaleRecord, DemandForecast, StoreRole } from '../types/retail';
 import { authApi } from '../lib/api/authApi';
 import { supabase } from '../lib/supabase/client';
 import { inventoryService } from '../lib/services/inventoryService';
 import { salesService } from '../lib/services/salesService';
+import { storeService } from '../lib/services/storeService';
+import { calculateDynamicEnsembleForecast } from '../lib/forecaster';
+import { useInventory } from '../context/InventoryContext';
 import { SalesForecastChart } from './SalesForecastChart';
 import { SupplyChainAnalytics } from './SupplyChainAnalytics';
-// Mobile bridge removed
 
 // Lazy-loaded advanced operational modules for optimal chunk splitting and First Contentful Paint (FCP)
 const AIRetailAssistant = React.lazy(() => import('./AIRetailAssistant').then(m => ({ default: m.AIRetailAssistant })));
@@ -55,6 +50,9 @@ const AccessControlFamily = React.lazy(() => import('./AccessControlFamily').the
 const SupplierManagement = React.lazy(() => import('./SupplierManagement').then(m => ({ default: m.SupplierManagement })));
 const HardwareSimulators = React.lazy(() => import('./HardwareSimulators').then(m => ({ default: m.HardwareSimulators })));
 const BarcodeScanner = React.lazy(() => import('./BarcodeScanner').then(m => ({ default: m.BarcodeScanner })));
+const POSDashboard = React.lazy(() => import('./pos/POSDashboard').then(m => ({ default: m.POSDashboard })));
+const ExpiryDashboard = React.lazy(() => import('./expiry/ExpiryDashboard').then(m => ({ default: m.ExpiryDashboard })));
+const DemandForecastDashboard = React.lazy(() => import('./DemandForecastDashboard').then(m => ({ default: m.DemandForecastDashboard })));
 
 // Dynamic service activation skeleton
 const LoadingSkeleton = () => (
@@ -69,6 +67,9 @@ import { ProductForm } from './inventory/ProductForm';
 import { ProductTable } from './inventory/ProductTable';
 
 export const RetailDashboard: React.FC = () => {
+  const { refreshData: refreshInventoryContext } = useInventory();
+  const productsRef = useRef<Product[]>([]);
+
   // Main Data States
   const [products, setProducts] = useState<Product[]>([]);
   const [allOriginalProducts, setAllOriginalProducts] = useState<Product[]>([]); // filter backup
@@ -76,6 +77,13 @@ export const RetailDashboard: React.FC = () => {
   const [salesLogs, setSalesLogs] = useState<SaleRecord[]>([]);
   const [forecasts, setDemandForecasts] = useState<DemandForecast[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [activeStoreId, setActiveStoreId] = useState<string | null>(null);
+  const [storeNameInput, setStoreNameInput] = useState('Local Shop');
+  const [storeLocationInput, setStoreLocationInput] = useState('');
+  const [storeGstinInput, setStoreGstinInput] = useState(() => localStorage.getItem('stocksmart_gstin') || '06ABCKP1234F1Z9');
+  const [storeContactInput, setStoreContactInput] = useState(() => localStorage.getItem('stocksmart_contact') || '');
+  const [lowStockBufferInput, setLowStockBufferInput] = useState(() => localStorage.getItem('stocksmart_low_buffer') || '5 Units');
+  const [settingsFeedback, setSettingsFeedback] = useState<string | null>(null);
   
   // Advanced Simulation & Accessibility States
   const [currentRole, setCurrentRole] = useState<StoreRole>('Owner');
@@ -99,7 +107,7 @@ export const RetailDashboard: React.FC = () => {
       setErrorMessage(e.message || "Failed to adjust stock.");
     }
   };
-  const [dashboardSection, setDashboardSection] = useState<'overview' | 'inventory' | 'khata' | 'rbac' | 'reports' | 'settings' | 'suppliers' | 'audit'>('overview');
+  const [dashboardSection, setDashboardSection] = useState<DashboardSection>('overview');
 
   // Input Forms States
   const [newProdName, setNewProdName] = useState('');
@@ -145,19 +153,31 @@ export const RetailDashboard: React.FC = () => {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [invData, salesData, batchData, auditData] = await Promise.all([
+      const [invData, salesData, batchData, auditData, storesList] = await Promise.all([
         inventoryService.getProducts(),
-        salesService.getSales().catch(() => []), // Safely catch missing tables
+        salesService.getSales().catch(() => []),
         inventoryService.getBatches().catch(() => []),
-        inventoryService.getAuditLogs().catch(() => [])
+        inventoryService.getAuditLogs().catch(() => []),
+        storeService.getStores().catch(() => [])
       ]);
 
       setProducts(invData);
       setAllOriginalProducts(invData);
+      productsRef.current = invData;
       setBatches(batchData);
       setSalesLogs(salesData);
       setAuditLogs(auditData);
-      setDemandForecasts([]);
+      setDemandForecasts(
+        invData.map(p => calculateDynamicEnsembleForecast(p, salesData, batchData, invData))
+      );
+
+      if (storesList.length > 0) {
+        const currentId = await storeService.getCurrentStoreId().catch(() => storesList[0].id);
+        const currentStore = storesList.find(s => s.id === currentId) || storesList[0];
+        setActiveStoreId(currentStore.id);
+        setStoreNameInput(currentStore.name);
+        setStoreLocationInput(currentStore.location || '');
+      }
     } catch (e: any) {
       console.error(e);
       setErrorMessage(`⚠️ DB Connection Error: ${e.message || "Failed to fetch from Supabase."}`);
@@ -167,76 +187,65 @@ export const RetailDashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    // Initial data load
     fetchAllData();
+
+    const handleStoreChange = () => {
+      fetchAllData();
+    };
+    window.addEventListener('store-changed', handleStoreChange);
 
     // Setup unified Supabase Realtime subscription for cross-client sync
     const channel = supabase
       .channel('store-operations')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
-        console.log('Realtime product update:', payload);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+        fetchAllData();
+        refreshInventoryContext().catch(() => {});
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, () => {
         fetchAllData();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, (payload) => {
-        console.log('Realtime sale logged:', payload);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_batches' }, () => {
         fetchAllData();
+        refreshInventoryContext().catch(() => {});
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'batches' }, (payload) => {
-        console.log('Realtime batch updated:', payload);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'batches' }, () => {
         fetchAllData();
+        refreshInventoryContext().catch(() => {});
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_movements' }, (payload) => {
-        console.log('Realtime stock movement logged:', payload);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_movements' }, () => {
         fetchAllData();
+        refreshInventoryContext().catch(() => {});
       })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('Successfully subscribed to unified realtime channel');
-        }
-      });
+      .subscribe();
 
     return () => {
-      console.log('Cleaning up realtime subscription on unmount');
+      window.removeEventListener('store-changed', handleStoreChange);
       supabase.removeChannel(channel);
     };
   }, []);
 
-  // Desktop Notifications Background Checker
+  // Desktop Notifications Background Checker (only when permission is already granted)
   useEffect(() => {
     let intervalId: ReturnType<typeof setInterval>;
-    
-    const checkAlerts = async () => {
+
+    const checkAlerts = () => {
       try {
         if ('Notification' in window && Notification.permission === 'granted') {
-          // Migrated: using products state directly to evaluate alerts instead of fake API
-          const lowStockProducts = products.filter(p => p.stockLevel <= p.reorderPoint);
-          if (lowStockProducts.length > 0) {
-            lowStockProducts.forEach((alert: any) => {
-              new Notification(`Stock Alert: ${alert.name}`, {
-                body: `${alert.name} is low on stock (${alert.stockLevel} units remaining).`,
-              });
+          const lowStockProducts = productsRef.current.filter(p => p.stockLevel <= p.reorderPoint);
+          lowStockProducts.slice(0, 3).forEach((alertItem) => {
+            new Notification(`Stock Alert: ${alertItem.name}`, {
+              body: `${alertItem.name} is low on stock (${alertItem.stockLevel} units remaining).`,
             });
-          }
+          });
         }
       } catch (err) {
         console.error('Failed to process background alerts:', err);
       }
     };
 
-    const setupNotifications = async () => {
-      if ('Notification' in window) {
-        let perm = Notification.permission;
-        if (perm === 'default') {
-          perm = await Notification.requestPermission();
-        }
-        if (perm === 'granted') {
-          checkAlerts();
-          intervalId = setInterval(checkAlerts, 120000); // Check every 2 minutes
-        }
-      }
-    };
-
-    setupNotifications();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      intervalId = setInterval(checkAlerts, 120000);
+    }
 
     return () => {
       if (intervalId) clearInterval(intervalId);
@@ -380,6 +389,7 @@ export const RetailDashboard: React.FC = () => {
       }, 3000);
 
       await fetchAllData();
+      await refreshInventoryContext();
     } catch (e: any) {
       alert(e.message);
     }
@@ -742,17 +752,38 @@ export const RetailDashboard: React.FC = () => {
               <SupplierManagement />
             )}
 
+            {/* Sub-tab: Dedicated POS & Invoice Register */}
+            {dashboardSection === 'pos' && (
+              <React.Suspense fallback={<LoadingSkeleton />}>
+                <POSDashboard />
+              </React.Suspense>
+            )}
+
+            {/* Sub-tab: Expiry Management & Dynamic Markdowns */}
+            {dashboardSection === 'expiry' && (
+              <React.Suspense fallback={<LoadingSkeleton />}>
+                <ExpiryDashboard />
+              </React.Suspense>
+            )}
+
+            {/* Sub-tab: Demand Forecasting & Inventory Intelligence */}
+            {dashboardSection === 'forecasts' && (
+              <React.Suspense fallback={<LoadingSkeleton />}>
+                <DemandForecastDashboard products={products} salesLogs={salesLogs} batches={batches} />
+              </React.Suspense>
+            )}
+
             {/* Sub-tab 1: SKUs, Scanners, & ONDC PO Builders */}
             {dashboardSection === 'inventory' && (
               <div className="space-y-6">
                 {/* Advanced Hardware Simulators: shelf vision, receipt OCR & multilingual regional voice search */}
                 <React.Suspense fallback={<LoadingSkeleton />}>
                   <HardwareSimulators 
-                    allProducts={allOriginalProducts}
-                    onProductsFiltered={(filtered) => setProducts(filtered)}
-                    onScanSuccess={(item) => {
-                      setProducts(prev => [item, ...prev]);
-                      setAllOriginalProducts(prev => [item, ...prev]);
+                    products={allOriginalProducts}
+                    onFilterProducts={(filtered) => setProducts(filtered)}
+                    onTriggerRefresh={() => {
+                      fetchAllData();
+                      refreshInventoryContext().catch(() => {});
                     }}
                   />
                 </React.Suspense>
@@ -922,12 +953,19 @@ export const RetailDashboard: React.FC = () => {
                         ) : batches.filter(b => b.currentQuantity > 0).length === 0 ? (
                           <p className="text-center py-4 text-slate-500/90 font-mono text-[10px]">No active inventory batches found.</p>
                         ) : (
-                          batches
-                            .filter(b => b.currentQuantity > 0)
-                            .sort((a,b) => ((_: any) => 10)(a.expiryDate) - ((_: any) => 10)(b.expiryDate))
-                            .map((b) => {
-                              const daysLeft = ((_: any) => 10)(b.expiryDate);
-                              const hasDiscount = b.discountRate > 0;
+                          (() => {
+                            const getDaysLeft = (expiryDate: string) => {
+                              if (!expiryDate) return 999;
+                              const todayStart = new Date();
+                              todayStart.setHours(0, 0, 0, 0);
+                              return Math.ceil((new Date(expiryDate).getTime() - todayStart.getTime()) / (1000 * 3600 * 24));
+                            };
+                            return batches
+                              .filter(b => b.currentQuantity > 0)
+                              .sort((a, b) => getDaysLeft(a.expiryDate) - getDaysLeft(b.expiryDate))
+                              .map((b) => {
+                                const daysLeft = getDaysLeft(b.expiryDate);
+                                const hasDiscount = b.discountRate > 0;
                               
                               let expLabelColor = "text-slate-500/90 bg-slate-50/80 border-slate-200/30";
                               if (daysLeft <= 1) expLabelColor = "text-rose-600 bg-rose-50 border-rose-200 animate-pulse font-semibold";
@@ -967,7 +1005,8 @@ export const RetailDashboard: React.FC = () => {
                                   </div>
                                 </div>
                               );
-                            })
+                            });
+                          })()
                         )}
                       </div>
                     </div>
@@ -1038,7 +1077,40 @@ export const RetailDashboard: React.FC = () => {
             )}
 
             {/* Sub-tab 4: Business Reports & Tax Ledger */}
-            {dashboardSection === 'reports' && (
+            {dashboardSection === 'reports' && (() => {
+              const avgTransaction = salesLogs.length > 0 ? Math.round(metrics.totalSalesRev / salesLogs.length) : 0;
+              const estimatedGst = Math.round(
+                salesLogs.reduce((sum, s) => {
+                  const p = products.find(prod => prod.id === s.productId);
+                  return sum + s.totalPrice * getGstRate(p?.category || '');
+                }, 0)
+              );
+              const inventoryCostValuation = Math.round(
+                products.reduce((sum, p) => sum + p.cost * p.stockLevel, 0)
+              );
+
+              const categoryTotals: Record<string, number> = {};
+              salesLogs.forEach(s => {
+                const cat = products.find(p => p.id === s.productId)?.category || 'Grocery';
+                categoryTotals[cat] = (categoryTotals[cat] || 0) + s.totalPrice;
+              });
+              const totalCatRev = Object.values(categoryTotals).reduce((a, b) => a + b, 0);
+              const categoryColors: Record<string, string> = {
+                Dairy: 'bg-indigo-500',
+                Staples: 'bg-emerald-500',
+                Bakery: 'bg-amber-500',
+                Pharmacy: 'bg-purple-500',
+                'Fruits & Vegetables': 'bg-teal-500',
+                Grocery: 'bg-rose-500'
+              };
+              const breakdownRows = Object.entries(categoryTotals).map(([name, rev]) => ({
+                name,
+                pct: totalCatRev > 0 ? `${Math.round((rev / totalCatRev) * 100)}%` : '0%',
+                rev: Math.round(rev),
+                color: categoryColors[name] || 'bg-slate-500'
+              }));
+
+              return (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6 animate-fade-in">
                 <div className="flex items-center justify-between border-b border-slate-200/30 pb-3">
                   <div>
@@ -1046,11 +1118,11 @@ export const RetailDashboard: React.FC = () => {
                       {t("📊 Business Performance & GST Reports", "📊 दुकान वित्तीय रिपोर्ट और टैक्स")}
                     </h3>
                     <p className="text-[10px] text-slate-500/90 font-mono">
-                      {t("Annual financial audits & state-wise GST reconciliations", "वार्षिक वित्तीय लेखा परीक्षा और राज्य-वार जीएसटी")}
+                      {t("Real-time sales analytics & category GST estimates", "लाइव बिक्री विश्लेषण और जीएसटी रिपोर्ट")}
                     </p>
                   </div>
                   <span className="text-[9.5px] uppercase font-mono bg-emerald-500/10 text-emerald-600 px-2.5 py-1 rounded-2xl font-semibold border border-emerald-200">
-                    {t("Tax Compliant", "टैक्स रेडी")}
+                    {t("Live Ledger", "लाइव डेटा")}
                   </span>
                 </div>
 
@@ -1060,29 +1132,29 @@ export const RetailDashboard: React.FC = () => {
                     <span className="text-[9px] uppercase font-mono text-slate-500/90 block mb-1">
                       {t("Average Transaction", "औसत बिल राशि")}
                     </span>
-                    <span className="text-base font-semibold text-slate-900">₹385</span>
-                    <span className="text-[8.5px] font-mono text-emerald-600 block mt-1">+6% vs last month</span>
+                    <span className="text-base font-semibold text-slate-900">₹{avgTransaction}</span>
+                    <span className="text-[8.5px] font-mono text-slate-500 block mt-1">{salesLogs.length} total sales</span>
                   </div>
                   <div className="bg-slate-50 p-6 border border-slate-200/30 rounded-2xl">
                     <span className="text-[9px] uppercase font-mono text-slate-500/90 block mb-1">
-                      {t("Khata Recovery Rate", "उधार वसूली दर")}
+                      {t("Inventory Cost Value", "इन्वेंटरी लागत मूल्य")}
                     </span>
-                    <span className="text-base font-semibold text-slate-900">92.4%</span>
-                    <span className="text-[8.5px] font-mono text-emerald-600 block mt-1">+3% after WhatsApp Nudges</span>
+                    <span className="text-base font-semibold text-slate-900">₹{inventoryCostValuation.toLocaleString()}</span>
+                    <span className="text-[8.5px] font-mono text-slate-500 block mt-1">Across {metrics.activeSKUs} SKUs</span>
                   </div>
                   <div className="bg-slate-50 p-6 border border-slate-200/30 rounded-2xl">
                     <span className="text-[9px] uppercase font-mono text-slate-500/90 block mb-1">
                       {t("Estimated GST Liability", "कुल संचित कर (GST)")}
                     </span>
-                    <span className="text-base font-semibold text-indigo-600">₹{Math.round(metrics.totalSalesRev * 0.05)}</span>
-                    <span className="text-[8.5px] font-mono text-slate-500/90 block mt-1">Calculated at blended 5% rate</span>
+                    <span className="text-base font-semibold text-indigo-600">₹{estimatedGst}</span>
+                    <span className="text-[8.5px] font-mono text-slate-500/90 block mt-1">Category-weighted GST</span>
                   </div>
                   <div className="bg-slate-50 p-6 border border-slate-200/30 rounded-2xl">
                     <span className="text-[9px] uppercase font-mono text-slate-500/90 block mb-1">
-                      {t("Stock Turnover Speed", "बिक्री टर्नओवर दर")}
+                      {t("Total Gross Sales", "कुल बिक्री राजस्व")}
                     </span>
-                    <span className="text-base font-semibold text-slate-900">18.2 Days</span>
-                    <span className="text-[8.5px] font-mono text-emerald-600 block mt-1">Fastest in Dairy category</span>
+                    <span className="text-base font-semibold text-emerald-600">₹{metrics.totalSalesRev.toLocaleString()}</span>
+                    <span className="text-[8.5px] font-mono text-slate-500 block mt-1">From Supabase ledger</span>
                   </div>
                 </div>
 
@@ -1092,26 +1164,24 @@ export const RetailDashboard: React.FC = () => {
                     {t("📈 Category Sales Breakdown", "📈 श्रेणी-वार बिक्री योगदान")}
                   </h4>
                   <div className="space-y-3">
-                    {[
-                      { name: t("Dairy (Milk, Butter, Paneer)", "Dairy (दूध-दही-पनीर)"), sales: "45%", color: "bg-indigo-500" },
-                      { name: t("Staples (Atta, Rice, Pulses)", "Staples (दाल-चावल-आटा)"), sales: "30%", color: "bg-emerald-500" },
-                      { name: t("Bakery (Toast, Bread, Buns)", "Bakery (ब्रेड-टोस्ट)"), sales: "15%", color: "bg-amber-500" },
-                      { name: t("Grocery & Misc Items", "Grocery & अन्य सामान"), sales: "10%", color: "bg-rose-500" }
-                    ].map((cat, i) => (
+                    {breakdownRows.length === 0 ? (
+                      <p className="text-xs font-mono text-slate-500">No sales recorded yet. Complete POS sales to see category breakdown.</p>
+                    ) : breakdownRows.map((cat, i) => (
                       <div key={i} className="space-y-1">
                         <div className="flex justify-between items-center text-[10px] text-slate-700 font-mono">
-                          <span>{cat.name}</span>
-                          <span className="font-medium">{cat.sales}</span>
+                          <span>{cat.name} (₹{cat.rev})</span>
+                          <span className="font-medium">{cat.pct}</span>
                         </div>
-                        <div className="w-full bg-slate-50 h-1.5 rounded-full overflow-hidden border border-slate-200/30/50">
-                          <div className={`h-full ${cat.color}`} style={{ width: cat.sales }} />
+                        <div className="w-full bg-slate-50 h-1.5 rounded-full overflow-hidden border border-slate-200/30">
+                          <div className={`h-full ${cat.color}`} style={{ width: cat.pct }} />
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Sub-tab 5: Store Settings & Admin Console */}
             {dashboardSection === 'settings' && (
@@ -1130,6 +1200,16 @@ export const RetailDashboard: React.FC = () => {
                   </span>
                 </div>
 
+                {settingsFeedback && (
+                  <div className={`rounded-2xl p-3 text-xs font-mono border ${
+                    settingsFeedback.startsWith('Error')
+                      ? 'bg-rose-50 border-rose-200 text-rose-600'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}>
+                    {settingsFeedback}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* General parameters */}
                   <div className="p-6 bg-slate-50/60 border border-slate-200/30 rounded-2xl space-y-4">
@@ -1141,8 +1221,19 @@ export const RetailDashboard: React.FC = () => {
                         <label className="text-[9px] uppercase text-slate-500/90">Store Name</label>
                         <input
                           type="text"
-                          defaultValue={{ name: "Local Shop", address: "", phone: "" }.name}
-                          className="w-full mt-1 px-3 py-1.5 bg-slate-50 border border-slate-200/30 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500"
+                          value={storeNameInput}
+                          onChange={(e) => setStoreNameInput(e.target.value)}
+                          className="w-full mt-1 px-3 py-1.5 bg-white border border-slate-200/60 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] uppercase text-slate-500/90">Store Location</label>
+                        <input
+                          type="text"
+                          value={storeLocationInput}
+                          onChange={(e) => setStoreLocationInput(e.target.value)}
+                          placeholder="City / Market Area"
+                          className="w-full mt-1 px-3 py-1.5 bg-white border border-slate-200/60 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
@@ -1150,22 +1241,42 @@ export const RetailDashboard: React.FC = () => {
                           <label className="text-[9px] uppercase text-slate-500/90">GSTIN Number</label>
                           <input
                             type="text"
-                            defaultValue="06ABCKP1234F1Z9"
-                            className="w-full mt-1 px-3 py-1.5 bg-slate-50 border border-slate-200/30 rounded-2xl text-slate-800 focus:outline-none"
+                            value={storeGstinInput}
+                            onChange={(e) => setStoreGstinInput(e.target.value)}
+                            className="w-full mt-1 px-3 py-1.5 bg-white border border-slate-200/60 rounded-2xl text-slate-800 focus:outline-none"
                           />
                         </div>
                         <div>
                           <label className="text-[9px] uppercase text-slate-500/90">Store Contact</label>
                           <input
                             type="text"
-                            defaultValue={{ name: "Local Shop", address: "", phone: "" }.phone}
-                            className="w-full mt-1 px-3 py-1.5 bg-slate-50 border border-slate-200/30 rounded-2xl text-slate-800 focus:outline-none"
+                            value={storeContactInput}
+                            onChange={(e) => setStoreContactInput(e.target.value)}
+                            placeholder="+91 ..."
+                            className="w-full mt-1 px-3 py-1.5 bg-white border border-slate-200/60 rounded-2xl text-slate-800 focus:outline-none"
                           />
                         </div>
                       </div>
                       <div className="pt-2">
                         <button
-                          onClick={() => alert("Settings saved locally!")}
+                          onClick={async () => {
+                            setSettingsFeedback(null);
+                            try {
+                              if (activeStoreId) {
+                                await storeService.updateStore(activeStoreId, {
+                                  name: storeNameInput.trim() || 'Local Shop',
+                                  location: storeLocationInput.trim()
+                                });
+                              }
+                              localStorage.setItem('stocksmart_gstin', storeGstinInput);
+                              localStorage.setItem('stocksmart_contact', storeContactInput);
+                              localStorage.setItem('stocksmart_low_buffer', lowStockBufferInput);
+                              setSettingsFeedback('Store settings saved to Supabase & local preferences!');
+                              setTimeout(() => setSettingsFeedback(null), 3500);
+                            } catch (err: any) {
+                              setSettingsFeedback(`Error: ${err.message || 'Failed to update store settings.'}`);
+                            }
+                          }}
                           className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 rounded-xl text-xs font-semibold uppercase text-white tracking-wider transition-colors shadow-sm"
                         >
                           {t("Save Store Configuration", "सेटिंग्स सुरक्षित करें")}
@@ -1180,21 +1291,25 @@ export const RetailDashboard: React.FC = () => {
                       {t("Peripherals & Tax Settings", "टैक्स और प्रिंटर")}
                     </h4>
                     <div className="space-y-6 text-xs">
-                      <div className="flex items-center justify-between border-b border-slate-200/30/50 pb-2">
+                      <div className="flex items-center justify-between border-b border-slate-200/30 pb-2">
                         <div>
                           <p className="font-medium text-slate-900 text-[11px]">{t("Bluetooth Thermal Printer", "ब्लूटूथ थर्मल प्रिंटर")}</p>
                           <p className="text-[9px] text-slate-500/90 font-mono">Auto-print customer receipts</p>
                         </div>
                         <span className="text-[9px] bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded border border-emerald-200 font-semibold font-mono">
-                          CONNECTED
+                          READY
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border-b border-slate-200/30/50 pb-2">
+                      <div className="flex items-center justify-between border-b border-slate-200/30 pb-2">
                         <div>
                           <p className="font-medium text-slate-900 text-[11px]">{t("Low-Stock Buffer", "कम स्टॉक अलर्ट सीमा")}</p>
                           <p className="text-[9px] text-slate-500/90 font-mono">Alert threshold value</p>
                         </div>
-                        <select className="bg-slate-50 border border-slate-200/30 rounded px-2 py-0.5 text-[10px] text-slate-700 font-mono">
+                        <select
+                          value={lowStockBufferInput}
+                          onChange={(e) => setLowStockBufferInput(e.target.value)}
+                          className="bg-white border border-slate-200/60 rounded px-2 py-0.5 text-[10px] text-slate-700 font-mono"
+                        >
                           <option>5 Units</option>
                           <option>10 Units</option>
                           <option>15 Units</option>
@@ -1238,7 +1353,7 @@ export const RetailDashboard: React.FC = () => {
                           <th className="px-4 py-3 font-medium text-slate-400">Type</th>
                           <th className="px-4 py-3 font-medium text-slate-400 text-right">Delta</th>
                           <th className="px-4 py-3 font-medium text-slate-400 text-right">Stock After</th>
-                          <th className="px-4 py-3 font-medium text-slate-400">Notes</th>
+                          <th className="px-4 py-3 font-medium text-slate-400">Reference</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100/80 text-[11px] font-mono bg-white text-slate-700">
@@ -1248,28 +1363,33 @@ export const RetailDashboard: React.FC = () => {
                               No transaction history found.
                             </td>
                           </tr>
-                        ) : auditLogs.map((log) => (
-                          <tr key={log.id} className="hover:bg-slate-50/50 transition duration-150">
-                            <td className="px-4 py-3 text-[9.5px] text-slate-500">{new Date(log.created_at).toLocaleString()}</td>
-                            <td className="px-4 py-3 font-medium text-slate-800">{log.products?.name || 'Unknown'}</td>
-                            <td className="px-4 py-3">
-                              <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider ${
-                                log.transaction_type === 'SALE' ? 'bg-emerald-100 text-emerald-700' :
-                                log.transaction_type === 'RESTOCK' ? 'bg-indigo-100 text-indigo-700' :
-                                log.transaction_type === 'ADJUSTMENT' ? 'bg-amber-100 text-amber-700' :
-                                log.transaction_type === 'SPOILAGE' ? 'bg-rose-100 text-rose-700' :
-                                'bg-slate-100 text-slate-700'
-                              }`}>
-                                {log.transaction_type}
-                              </span>
-                            </td>
-                            <td className={`px-4 py-3 text-right font-bold ${log.quantity_changed < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                              {log.quantity_changed > 0 ? '+' : ''}{log.quantity_changed}
-                            </td>
-                            <td className="px-4 py-3 text-right">{log.stock_after}</td>
-                            <td className="px-4 py-3 text-[9.5px] text-slate-500 truncate max-w-[150px]">{log.notes || '-'}</td>
-                          </tr>
-                        ))}
+                        ) : auditLogs.map((log) => {
+                          const movType = log.movement_type || log.transaction_type || 'ADJUSTMENT';
+                          const stockAfter = log.resulting_quantity ?? log.stock_after ?? '-';
+                          const notes = log.reference_id || log.notes || '-';
+                          return (
+                            <tr key={log.id} className="hover:bg-slate-50/50 transition duration-150">
+                              <td className="px-4 py-3 text-[9.5px] text-slate-500">{new Date(log.created_at).toLocaleString()}</td>
+                              <td className="px-4 py-3 font-medium text-slate-800">{log.products?.name || 'Unknown'}</td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold tracking-wider ${
+                                  movType === 'SALE' ? 'bg-emerald-100 text-emerald-700' :
+                                  movType === 'RESTOCK' || movType === 'RECEIPT' ? 'bg-indigo-100 text-indigo-700' :
+                                  movType.includes('ADJUSTMENT') ? 'bg-amber-100 text-amber-700' :
+                                  movType === 'SPOILAGE' ? 'bg-rose-100 text-rose-700' :
+                                  'bg-slate-100 text-slate-700'
+                                }`}>
+                                  {movType}
+                                </span>
+                              </td>
+                              <td className={`px-4 py-3 text-right font-bold ${log.quantity_changed < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                {log.quantity_changed > 0 ? '+' : ''}{log.quantity_changed}
+                              </td>
+                              <td className="px-4 py-3 text-right">{stockAfter}</td>
+                              <td className="px-4 py-3 text-[9.5px] text-slate-500 truncate max-w-[150px]">{notes}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1292,7 +1412,8 @@ export const RetailDashboard: React.FC = () => {
                   const gst = getGstRate(p.category);
                   const subtotal = p.price * qty;
                   const total = subtotal + (subtotal * gst);
-                  await salesService.processCheckout([{ product_id: productId, quantity: qty, total_price: total }], channel);
+                  const normalizedChannel = channel === 'Hyperlocal Marketplace' ? 'Hyperlocal App' : channel;
+                  await salesService.processCheckout([{ product_id: productId, quantity: qty, total_price: total }], normalizedChannel);
                   fetchAllData();
                 }
               }}

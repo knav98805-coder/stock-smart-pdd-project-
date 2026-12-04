@@ -209,7 +209,9 @@ export function generateHtmlReport(results, outputPath = config.paths.htmlReport
 </body>
 </html>`;
 
-  fs.writeFileSync(outputPath, html, 'utf8');
+  const tmpPath = `${outputPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, html, 'utf8');
+  fs.renameSync(tmpPath, outputPath);
   console.log(`[HTML Report Generated]: ${outputPath}`);
   return outputPath;
 }

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
 
 jobs:
   test-and-typecheck:

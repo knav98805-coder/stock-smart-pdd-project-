@@ -70,8 +70,8 @@ export const procurementService = {
       purchaseOrderId: row.purchase_order_id,
       productId: row.product_id,
       productName: row.products?.name,
-      quantityOrdered: row.quantity_ordered,
-      quantityReceived: row.quantity_received,
+      quantityOrdered: row.quantity ?? row.quantity_ordered ?? 0,
+      quantityReceived: row.received_quantity ?? row.quantity_received ?? 0,
       unitCost: row.unit_cost
     }));
 
@@ -85,9 +85,7 @@ export const procurementService = {
   ): Promise<string> {
     const storeId = await storeService.getCurrentStoreId();
     
-    // Generate simple PO number for local shop
     const poNumber = 'PO-' + Date.now().toString().slice(-6);
-    
     const totalAmount = items.reduce((sum, item) => sum + (item.quantityOrdered * item.unitCost), 0);
 
     const { data: po, error: poError } = await supabase
@@ -96,7 +94,7 @@ export const procurementService = {
         store_id: storeId,
         supplier_id: supplierId,
         po_number: poNumber,
-        status: 'draft',
+        status: 'DRAFT',
         total_amount: totalAmount,
         notes
       }])
@@ -108,7 +106,7 @@ export const procurementService = {
     const poItems = items.map(item => ({
       purchase_order_id: po.id,
       product_id: item.productId,
-      quantity_ordered: item.quantityOrdered,
+      quantity: item.quantityOrdered,
       unit_cost: item.unitCost
     }));
 

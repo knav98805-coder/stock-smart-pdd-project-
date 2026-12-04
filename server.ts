@@ -4,6 +4,7 @@ import fs from 'fs';
 import dotenv from 'dotenv';
 import compression from 'compression';
 import cors from 'cors';
+import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 
 dotenv.config();
@@ -59,10 +60,16 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
 
+  // Security: Hardened HTTP response headers
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false
+  }));
+
   // Security: Enable Cross-Origin Resource Sharing
   app.use(cors({
     origin: process.env.APP_URL || '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control']
   }));
 
@@ -73,6 +80,28 @@ export function createApp() {
   // Healthcheck endpoint (excluded from rate limiter for probes and baseline load benchmarks)
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', architecture: 'supabase' });
+  });
+
+  // Readiness endpoint checking runtime Supabase environment configuration
+  app.get('/api/ready', (req, res) => {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+    const isConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+    if (isConfigured) {
+      return res.status(200).json({
+        ready: true,
+        databaseConfigured: true,
+        architecture: 'supabase',
+        timestamp: new Date().toISOString()
+      });
+    }
+    return res.status(503).json({
+      ready: false,
+      databaseConfigured: false,
+      error: 'Missing required Supabase environment configuration.',
+      timestamp: new Date().toISOString()
+    });
   });
 
   // Security: Rate limiting to prevent brute-force and DDoS on API business routes

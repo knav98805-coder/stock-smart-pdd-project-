@@ -124,6 +124,11 @@ jobs:
           API_404_BODY=$(curl -s http://127.0.0.1:4199/api/nonexistent-check)
           echo "$API_404_BODY" | grep -q '"API endpoint not found"' || { echo "::error::Expected JSON 404 body, got: $API_404_BODY"; exit 1; }
 
+          # Validate /api/ready readiness payload & Helmet nosniff header
+          READY_BODY=$(curl -s http://127.0.0.1:4199/api/ready)
+          echo "$READY_BODY" | grep -q '"architecture":"supabase"' || { echo "::error::Expected Supabase readiness JSON on /api/ready, got: $READY_BODY"; exit 1; }
+          curl -sI http://127.0.0.1:4199/api/health | grep -qi "x-content-type-options: nosniff" || { echo "::error::Missing Helmet x-content-type-options: nosniff header"; exit 1; }
+
           echo "All container endpoint assertions passed successfully."
 
       - name: 11. Teardown Test Container

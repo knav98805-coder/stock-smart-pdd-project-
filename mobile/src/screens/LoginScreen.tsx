@@ -16,8 +16,8 @@ import { useAuth } from '../context/AuthContext';
 
 export function LoginScreen({ navigation }: any) {
   const { signIn, signInWithGoogle, error: authContextError, clearError } = useAuth();
-  const [email, setEmail] = useState('fstocksmart@gmail.com');
-  const [password, setPassword] = useState('CtjAVgnd36A@HS3');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);

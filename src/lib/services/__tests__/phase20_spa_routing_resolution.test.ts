@@ -144,9 +144,28 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
   it('should serve /api/health with HTTP 200 and Supabase architecture payload', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     expect(res.status).toBe(200);
+    // Verify Helmet security headers
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBeTruthy();
     const json = await res.json();
     expect(json.status).toBe('ok');
     expect(json.architecture).toBe('supabase');
+  });
+
+  it('should serve /api/ready with JSON readiness status', async () => {
+    const res = await fetch(`${baseUrl}/api/ready`);
+    expect([200, 503]).toContain(res.status);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    const json = await res.json();
+    expect(typeof json.ready).toBe('boolean');
+  });
+
+  it('should serve React Router SPA index.html with HTTP 200 for /marketplace', async () => {
+    const res = await fetch(`${baseUrl}/marketplace`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).toContain('<!doctype html>');
   });
 
   it('should return JSON HTTP 404 for non-existent API routes without falling through to SPA HTML', async () => {

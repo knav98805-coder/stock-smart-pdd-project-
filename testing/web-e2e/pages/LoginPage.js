@@ -11,7 +11,7 @@ export class LoginPage extends BasePage {
     this.signupLink = By.xpath("//p[contains(text(), \"Don't have an account?\")]//button[contains(text(), 'Sign up')]");
     this.backToLoginBtn = By.xpath("//button[contains(text(), 'Back to Sign In')]");
     this.signupSignInLink = By.xpath("//p[contains(text(), 'Already have an account?')]//button[contains(text(), 'Sign in')]");
-    this.errorBanner = By.css('.bg-rose-50 p, .text-rose-600, .text-red-500');
+    this.errorBanner = By.css('[data-testid="auth-error-message"], [role="alert"], .bg-rose-50 p');
     this.formHeader = By.css('h2');
   }
 

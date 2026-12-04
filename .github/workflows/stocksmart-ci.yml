@@ -2,9 +2,9 @@ name: StockSmart Master CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
 
 jobs:
   unit-tests:
@@ -21,7 +21,7 @@ jobs:
       - name: Generate Step Summary
         if: always()
         run: |
-          echo "## 🧪 Vitest Suite (87 tests / 15 files)" >> $GITHUB_STEP_SUMMARY
+          echo "## 🧪 Vitest Suite" >> $GITHUB_STEP_SUMMARY
           echo "Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
 
   lint-and-typecheck:
@@ -45,7 +45,7 @@ jobs:
         if: always()
         run: |
           echo "## 🔍 TypeScript Static Analysis" >> $GITHUB_STEP_SUMMARY
-          echo "Status: 0 errors across Web & Mobile" >> $GITHUB_STEP_SUMMARY
+          echo "Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
 
   build:
     name: Production Build (Vite & Express)
@@ -89,4 +89,4 @@ jobs:
         if: always()
         run: |
           echo "## 🛡️ Security Audit Gate" >> $GITHUB_STEP_SUMMARY
-          echo "Policy: Zero Critical / Zero High - PASSED" >> $GITHUB_STEP_SUMMARY
+          echo "Policy: Zero Critical / Zero High - Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY

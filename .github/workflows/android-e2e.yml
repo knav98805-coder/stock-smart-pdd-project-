@@ -3,9 +3,9 @@ name: Android Appium E2E Automation Testing
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
 
 jobs:
   appium-android-e2e:
@@ -48,16 +48,18 @@ jobs:
         working-directory: ./mobile
         run: npx tsc --noEmit
 
-      - name: Execute Mobile Appium Test Suite & Report Generation
+      - name: Check Mobile Audit & Appium Suite Integrity
         id: run_appium
-        continue-on-error: true
         run: |
+          (cd mobile && npm audit --audit-level=high)
           if [ -d "testing/mobile-appium" ]; then
             cd testing/mobile-appium
-            node reporters/generateReports.js || true
+            npm ci
+            node --check config/wdio.conf.js tests/*.test.js
+            node reporters/generateReports.js
           elif [ -d "BrainBattleAppium" ]; then
             cd BrainBattleAppium
-            node utils/generateMobileCoverageMatrix.js || true
+            node utils/generateMobileCoverageMatrix.js
           fi
 
       - name: Upload Mobile Test Reports (Excel, HTML & Screenshots)

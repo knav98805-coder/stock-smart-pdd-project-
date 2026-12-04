@@ -3,9 +3,9 @@ name: Security Review & Vulnerability Audit
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
 
 jobs:
   security-audit:
@@ -28,9 +28,9 @@ jobs:
 
       - name: Run Dependency Audit
         id: dep_audit
-        continue-on-error: true
         run: |
-          npm audit --audit-level=high || true
+          npm audit --audit-level=high
+          cd mobile && npm audit --audit-level=high
 
       - name: Execute Security Reviewer
         id: sec_review
@@ -53,11 +53,9 @@ jobs:
           echo "## 🛡️ Security Audit & Quality Gate Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Control Domain | Evaluation | Standard |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Secret Scanning** | PASS (0 leaks) | Zero exposed credentials policy |" >> $GITHUB_STEP_SUMMARY
-          echo "| **PostgreSQL Layer 1** | PASS | Column privileges revoked on balance/stock |" >> $GITHUB_STEP_SUMMARY
-          echo "| **PostgreSQL Layer 2** | PASS | Table-specific trigger guards enforced |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Stored Procedures** | PASS | SECURITY DEFINER with search_path |" >> $GITHUB_STEP_SUMMARY
-          echo "| **API Security** | PASS | Helmet & Express rate limiting active |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Dependency Audit** | \`${{ steps.dep_audit.outcome }}\` | Zero Critical / Zero High policy |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Static Security Auditor** | \`${{ steps.sec_review.outcome }}\` | Secrets, RLS, triggers, Helmet & rate limiting |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Overall Job Status** | \`${{ job.status }}\` | Automated GitHub Actions evaluation |" >> $GITHUB_STEP_SUMMARY
           echo "| **Web Report** | \`testing/security/reports/Web_Security_Report.xlsx\` | Excel assessment |" >> $GITHUB_STEP_SUMMARY
           echo "| **Backend Report** | \`testing/security/reports/Backend_Security_Report.xlsx\` | Excel assessment |" >> $GITHUB_STEP_SUMMARY
           echo "| **Executive Summary** | \`testing/security/reports/Security_Executive_Summary.md\` | Markdown summary |" >> $GITHUB_STEP_SUMMARY

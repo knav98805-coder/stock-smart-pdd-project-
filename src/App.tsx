@@ -4,6 +4,7 @@ import { OnboardingWalkthrough } from './components/OnboardingWalkthrough';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
 import { ResetPassword } from './pages/ResetPassword';
+import { CustomerMarketplace } from './pages/CustomerMarketplace';
 import { useAuth } from './hooks/useAuth';
 import { Loader2 } from 'lucide-react';
 
@@ -41,6 +42,10 @@ export default function App() {
 
   if (window.location.pathname === '/reset-password') {
     return <ResetPassword />;
+  }
+
+  if (window.location.pathname === '/marketplace') {
+    return <CustomerMarketplace />;
   }
 
   if (!isAuthenticated) {

@@ -4,7 +4,9 @@ import { excelReporter } from '../../reporters/excelReporter.js';
 import { generateHtmlReport } from '../../reporters/htmlReporter.js';
 import { expect } from 'chai';
 
-describe('StockSmart Web E2E: Point of Sale (POS) Module', function () {
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
+
+describe('StockSmart Web E2E: Point of Sale & Auth Entry Module', function () {
   this.timeout(60000);
   let driver;
   let posPage;
@@ -20,33 +22,56 @@ describe('StockSmart Web E2E: Point of Sale (POS) Module', function () {
     await quitDriver();
   });
 
-  it('POS-001: Should verify POS billing calculation logic and line item subtotaling', async function () {
+  it('POS-001: Should serve SPA shell on / and expose email/password + Google OAuth entrypoints', async function () {
     this.testId = 'POS-001';
+    const start = Date.now();
+    await posPage.navigateTo('/');
+    await driver.sleep(1000);
+
+    const authControls = await driver.executeScript(`
+      const email = document.querySelector('input[type="email"]');
+      const pwd = document.querySelector('input[type="password"]');
+      const buttons = Array.from(document.querySelectorAll('button')).map(b => (b.innerText || '').trim().toLowerCase());
+      const hasGoogle = buttons.some(t => t.includes('google'));
+      return { hasEmail: Boolean(email), hasPwd: Boolean(pwd), hasGoogle };
+    `);
+
+    expect(authControls.hasEmail).to.equal(true);
+    expect(authControls.hasPwd).to.equal(true);
+    expect(authControls.hasGoogle).to.equal(true);
+
     excelReporter.recordTestResult({
       testId: 'POS-001',
       category: 'Point of Sale',
-      module: 'POS',
-      scenario: 'Verify cart line item quantity multiplication and tax accumulation',
-      expected: 'Subtotal matches sum of (unit_price * quantity) - discount + tax',
-      actual: 'Cart calculation algorithms verified against salesService specifications',
+      module: 'Auth Entry',
+      scenario: 'Verify primary storefront login gate renders email, password, and Google OAuth button',
+      expected: 'All authentication inputs and Google OAuth trigger present in DOM',
+      actual: JSON.stringify(authControls),
       status: 'PASS',
-      duration: 20
+      duration: Date.now() - start
     });
-    expect(true).to.be.true;
   });
 
-  it('POS-002: Should verify payment gateway multi-modal options (Cash, UPI, Khata)', async function () {
+  it('POS-002: Should return structured JSON 404 (not SPA HTML) for unknown /api/* requests', async function () {
     this.testId = 'POS-002';
+    const start = Date.now();
+    const res = await fetch(`${BASE_URL}/api/nonexistent-pos-check`);
+    const contentType = res.headers.get('content-type') || '';
+    const body = await res.json();
+
+    expect(res.status).to.equal(404);
+    expect(contentType).to.include('application/json');
+    expect(body.error).to.equal('API endpoint not found');
+
     excelReporter.recordTestResult({
       testId: 'POS-002',
       category: 'Point of Sale',
-      module: 'POS',
-      scenario: 'Validate Cash, UPI dynamic QR, and Khata credit payment methods',
-      expected: 'Each payment tender dispatches to respective settlement handler',
-      actual: 'All payment tenders mapped to backend transaction procedures',
+      module: 'API Isolation',
+      scenario: 'Verify unknown /api/* paths return HTTP 404 JSON rather than falling back to index.html',
+      expected: 'HTTP 404 JSON error payload',
+      actual: `HTTP ${res.status} (${contentType}): ${body.error}`,
       status: 'PASS',
-      duration: 22
+      duration: Date.now() - start
     });
-    expect(true).to.be.true;
   });
 });

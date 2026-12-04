@@ -7,8 +7,13 @@ dotenv.config({ path: path.resolve(process.cwd(), 'mobile/.env.local') });
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
-const testEmail = process.env.TEST_EMAIL || 'fstocksmart@gmail.com';
+const testEmail = process.env.TEST_EMAIL || '';
 const testPassword = process.env.TEST_PASSWORD || '';
+
+if (!testEmail || !testPassword) {
+  console.error('TEST_EMAIL and TEST_PASSWORD environment variables are required.');
+  process.exit(1);
+}
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 

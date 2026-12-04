@@ -27,38 +27,58 @@ export const inventoryApi = {
 
   async getBatches(): Promise<InventoryBatch[]> {
     const storeId = await storeApi.getCurrentStoreId();
-    const { data, error } = await supabase
-      .from('batches')
-      .select('*, products(name, price)')
-      .eq('store_id', storeId)
+    let { data, error } = await supabase
+      .from('inventory_batches')
+      .select('*, products!inner(name, price, store_id)')
+      .eq('products.store_id', storeId)
       .order('expiry_date', { ascending: true });
 
+    if (error) {
+      const fallback = await supabase
+        .from('batches')
+        .select('*, products(name, price)')
+        .eq('store_id', storeId)
+        .order('expiry_date', { ascending: true });
+      data = fallback.data;
+      error = fallback.error;
+    }
+
     if (error) throw error;
-    return (data || []).map(b => {
-      const origPrice = b.products?.price || 0;
-      const daysUntilExpiry = Math.ceil((new Date(b.expiry_date).getTime() - Date.now()) / (1000 * 3600 * 24));
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    return (data || []).map((b: any) => {
+      const origPrice = Number(b.products?.price || 0);
+      const daysUntilExpiry = b.expiry_date
+        ? Math.ceil((new Date(b.expiry_date).getTime() - todayStart.getTime()) / (1000 * 3600 * 24))
+        : 999;
       let discountRate = 0;
-      if (daysUntilExpiry <= 2) discountRate = 0.5;
-      else if (daysUntilExpiry <= 5) discountRate = 0.25;
-      else if (daysUntilExpiry <= 7) discountRate = 0.1;
+      if (daysUntilExpiry > 0 && daysUntilExpiry <= 2) discountRate = 0.5;
+      else if (daysUntilExpiry > 2 && daysUntilExpiry <= 5) discountRate = 0.25;
+      else if (daysUntilExpiry > 5 && daysUntilExpiry <= 7) discountRate = 0.1;
+
+      const currentQty = Number(b.quantity ?? b.current_quantity ?? 0);
+      const initialQty = Number(b.initial_quantity ?? currentQty);
 
       return {
         id: b.id,
         productId: b.product_id,
         productName: b.products?.name || 'Unknown',
-        batchNumber: b.batch_number,
-        expiryDate: b.expiry_date,
-        initialQuantity: b.initial_quantity,
-        currentQuantity: b.current_quantity,
+        batchNumber: b.batch_number || 'DEFAULT',
+        expiryDate: b.expiry_date || '',
+        initialQuantity: initialQty,
+        currentQuantity: currentQty,
         originalPrice: origPrice,
         discountRate,
-        discountedPrice: origPrice * (1 - discountRate)
+        discountedPrice: Number((origPrice * (1 - discountRate)).toFixed(2))
       };
     });
   },
 
   async createProduct(product: Omit<Product, 'id'>): Promise<Product> {
     const storeId = await storeApi.getCurrentStoreId();
+    // Phase 22 enforces column-level INSERT grants (omit stock_level; DB defaults to 0)
     const { data, error } = await supabase
       .from('products')
       .insert([{
@@ -67,8 +87,8 @@ export const inventoryApi = {
         category: product.category,
         sku: product.sku,
         price: product.price,
+        selling_price: product.price,
         cost: product.cost,
-        stock_level: product.stockLevel,
         reorder_point: product.reorderPoint,
         is_fresh_product: product.isFreshProduct || false
       }])
@@ -76,6 +96,22 @@ export const inventoryApi = {
       .single();
 
     if (error || !data) throw error || new Error("Failed to create product");
+
+    let finalStockLevel = data.stock_level ?? 0;
+    if (product.stockLevel && product.stockLevel > 0) {
+      const idempotencyKey = `mob-init-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const { error: adjErr } = await supabase.rpc('process_stock_adjustment', {
+        p_store_id: storeId,
+        p_product_id: data.id,
+        p_action: 'add',
+        p_quantity: product.stockLevel,
+        p_notes: 'Initial stock on mobile product creation',
+        p_idempotency_key: idempotencyKey
+      });
+      if (adjErr) throw adjErr;
+      finalStockLevel = product.stockLevel;
+    }
+
     return {
       id: data.id,
       name: data.name,
@@ -83,7 +119,7 @@ export const inventoryApi = {
       sku: data.sku,
       price: data.price,
       cost: data.cost,
-      stockLevel: data.stock_level,
+      stockLevel: finalStockLevel,
       reorderPoint: data.reorder_point,
       isFreshProduct: data.is_fresh_product
     };

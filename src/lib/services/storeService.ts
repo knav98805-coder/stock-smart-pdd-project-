@@ -31,7 +31,6 @@ export const storeService = {
       throw new Error("Unauthorized: Store ID is not associated with this account.");
     }
     _activeStoreId = storeId;
-    // Dispatch an event so the rest of the app can refresh
     window.dispatchEvent(new CustomEvent('store-changed', { detail: storeId }));
   },
 
@@ -45,6 +44,22 @@ export const storeService = {
       .select()
       .single();
       
+    if (error) throw error;
+    return data;
+  },
+
+  async updateStore(storeId: string, updates: { name?: string; location?: string }): Promise<Store> {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !session?.user) throw new Error("Authentication required.");
+
+    const { data, error } = await supabase
+      .from('stores')
+      .update(updates)
+      .eq('id', storeId)
+      .eq('owner_id', session.user.id)
+      .select()
+      .single();
+
     if (error) throw error;
     return data;
   },

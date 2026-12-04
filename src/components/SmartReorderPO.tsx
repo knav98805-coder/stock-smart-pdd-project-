@@ -29,7 +29,11 @@ export const SmartReorderPO: React.FC<SmartReorderProps> = ({ products, salesLog
       setDraft(generatedDraft);
       
       const pos = await procurementService.getPurchaseOrders();
-      setPendingPOs(pos.filter(p => ['draft', 'submitted', 'approved', 'partially_received'].includes(p.status)));
+      setPendingPOs(
+        pos.filter(p =>
+          ['draft', 'submitted', 'approved', 'partially_received', 'DRAFT', 'SENT', 'PARTIALLY_RECEIVED'].includes(p.status)
+        )
+      );
     } catch (e) {
       console.error(e);
     } finally {

@@ -29,6 +29,22 @@ export const authApi = {
     }
   },
 
+  async signInWithGoogle(): Promise<{ data: any; error: Error | null }> {
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        }
+      });
+      if (error) throw error;
+      return { data, error: null };
+    } catch (error: any) {
+      console.error("Auth API - Error with Google sign-in:", error);
+      return { data: null, error };
+    }
+  },
+
   async signUp(email: string, password: string): Promise<{ data: any; error: Error | null }> {
     try {
       const { data, error } = await supabase.auth.signUp({

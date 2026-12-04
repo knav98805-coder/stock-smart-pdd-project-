@@ -59,9 +59,9 @@ jobs:
           BACKEND_URL: ${{ github.event.inputs.target_url || 'http://localhost:3000' }}
         run: |
           if [ -f "testing/performance/load-test.js" ]; then
-            k6 run --summary-export=summary.json testing/performance/load-test.js || true
+            k6 run --summary-export=summary.json testing/performance/load-test.js
           elif [ -f "scripts/load-test.js" ]; then
-            k6 run --summary-export=summary.json scripts/load-test.js || true
+            k6 run --summary-export=summary.json scripts/load-test.js
           fi
 
       - name: Parse & Generate Excel & HTML Reports

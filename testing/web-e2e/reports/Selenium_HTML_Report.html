@@ -107,17 +107,17 @@
 <body>
   <div class="header">
     <h1>StockSmart AI — Selenium Web E2E Test Execution Report</h1>
-    <div class="sub">Generated on Sun, 29 Nov 2026 19:21:41 GMT | Environment: Headless Chrome (http://localhost:3000)</div>
+    <div class="sub">Generated on Fri, 04 Dec 2026 10:45:01 GMT | Environment: Headless Chrome (http://127.0.0.1:4199)</div>
   </div>
 
   <div class="summary-grid">
     <div class="metric-card">
       <div class="metric-label">Total Tests</div>
-      <div class="metric-val">0</div>
+      <div class="metric-val">18</div>
     </div>
     <div class="metric-card">
       <div class="metric-label">Passed</div>
-      <div class="metric-val" style="color: var(--pass);">0</div>
+      <div class="metric-val" style="color: var(--pass);">18</div>
     </div>
     <div class="metric-card">
       <div class="metric-label">Failed</div>
@@ -129,16 +129,80 @@
     </div>
     <div class="metric-card">
       <div class="metric-label">Pass Percentage</div>
-      <div class="metric-val" style="color: var(--pass);">0%</div>
+      <div class="metric-val" style="color: var(--pass);">100.0%</div>
     </div>
     <div class="metric-card">
       <div class="metric-label">Total Duration</div>
-      <div class="metric-val">0.0s</div>
+      <div class="metric-val">11.1s</div>
     </div>
   </div>
 
   <h2 style="font-size: 16px; margin: 20px 0 10px;">Module-wise Pass Rates</h2>
   <div class="categories-grid">
+    
+      <div class="cat-card">
+        <div class="cat-title">Analytics</div>
+        <div class="cat-stats">1/1 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">AI Features</div>
+        <div class="cat-stats">1/1 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Auth & Recovery</div>
+        <div class="cat-stats">1/1 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Authentication</div>
+        <div class="cat-stats">6/6 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Dashboard</div>
+        <div class="cat-stats">3/3 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Inventory</div>
+        <div class="cat-stats">3/3 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Point of Sale</div>
+        <div class="cat-stats">2/2 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+    
+      <div class="cat-card">
+        <div class="cat-title">Regression</div>
+        <div class="cat-stats">1/1 Passed (100%)</div>
+        <div class="bar-container">
+          <div class="bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
     
   </div>
 
@@ -157,6 +221,186 @@
     </thead>
     <tbody>
       
+      <tr>
+        <td><code>ANL-001</code></td>
+        <td><strong>Analytics</strong></td>
+        <td>Verify /api/health endpoint availability and Helmet security headers</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>70 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AI-001</code></td>
+        <td><strong>AI Features</strong></td>
+        <td>Verify /api/ready readiness probe JSON structure</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>6 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>KHT-001</code></td>
+        <td><strong>Auth & Recovery</strong></td>
+        <td>Navigate to /reset-password and verify password reset screen mounts</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>1261 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-001</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-001: Should display login page with email and password inputs</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>528 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-002</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-002: Should validate empty email submission and show required message</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>304 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-003</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-003: Should validate incorrect email format</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>484 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-004</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-004: Should show invalid credentials error on unregistered user attempt</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>1930 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-005</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-005: Should toggle into Forgot Password mode</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>153 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>AUTH-006</code></td>
+        <td><strong>Authentication</strong></td>
+        <td>AUTH-006: Should navigate to Signup screen when clicking Sign up now</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>640 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>DASH-001</code></td>
+        <td><strong>Dashboard</strong></td>
+        <td>DASH-001: Should navigate and establish root document title and structure</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>456 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>DASH-002</code></td>
+        <td><strong>Dashboard</strong></td>
+        <td>DASH-002: Should verify responsive viewport container rendering</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>63 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>DASH-003</code></td>
+        <td><strong>Dashboard</strong></td>
+        <td>DASH-003: Should verify brand header displays StockSmart AI brand presence</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>76 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>INV-001</code></td>
+        <td><strong>Inventory</strong></td>
+        <td>Navigate to /marketplace storefront and verify React bundle mounts catalog UI</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>1437 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>INV-002</code></td>
+        <td><strong>Inventory</strong></td>
+        <td>Locate search input on /marketplace and dispatch filter token</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>865 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>INV-003</code></td>
+        <td><strong>Inventory</strong></td>
+        <td>Verify /marketplace layout fits 390px mobile viewport without horizontal scroll</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>1242 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>POS-001</code></td>
+        <td><strong>Point of Sale</strong></td>
+        <td>Verify primary storefront login gate renders email, password, and Google OAuth button</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>1473 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>POS-002</code></td>
+        <td><strong>Point of Sale</strong></td>
+        <td>Verify unknown /api/* paths return HTTP 404 JSON rather than falling back to index.html</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>11 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
+      <tr>
+        <td><code>REG-001</code></td>
+        <td><strong>Regression</strong></td>
+        <td>Complete Kirana operational workflow (Login -> POS -> Stock Sync -> Ledger)</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td>55 ms</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+    
     </tbody>
   </table>
 </body>

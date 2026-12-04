@@ -382,7 +382,7 @@ jobs:
           echo "## 🚀 Progressive Blue-Green Deployment Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Build & Unit Tests** | Passed (Vitest 87/87) |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Build & Unit Tests** | \`${{ needs.test-and-lint.result }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Environment** | \`${{ env.ENV }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Image Reference** | \`$IMAGE_URI\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Target Registry** | \`${{ needs.build-and-push.outputs.target_registry }}\` |" >> $GITHUB_STEP_SUMMARY
