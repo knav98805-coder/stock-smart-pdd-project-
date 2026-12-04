@@ -16,11 +16,11 @@ jobs:
     steps:
       - name: 1. Checkout Repository
         id: step_checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 2. Set up Node.js 24
         id: step_node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'npm'
@@ -43,7 +43,7 @@ jobs:
 
       - name: 7. Set up Docker Buildx
         id: step_buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: 8. Build Docker Image Locally
         id: step_docker_build
@@ -100,6 +100,17 @@ jobs:
 
           DASHBOARD_BODY=$(curl -s http://127.0.0.1:4199/dashboard)
           echo "$DASHBOARD_BODY" | grep -qi "<!doctype html>" || { echo "::error::Missing HTML doctype in /dashboard response"; exit 1; }
+
+          # Validate unmatched API routes return JSON 404 (not SPA HTML fallback)
+          API_404_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/api/nonexistent-check)
+          echo "Route /api/nonexistent-check returned HTTP: $API_404_CODE"
+          if [ "$API_404_CODE" != "404" ]; then
+            echo "::error::Expected HTTP 404 for unknown API endpoint, got $API_404_CODE"
+            exit 1
+          fi
+          API_404_BODY=$(curl -s http://127.0.0.1:4199/api/nonexistent-check)
+          echo "$API_404_BODY" | grep -q '"API endpoint not found"' || { echo "::error::Expected JSON 404 body, got: $API_404_BODY"; exit 1; }
+
           echo "All container endpoint assertions passed successfully."
 
       - name: 11. Teardown Test Container

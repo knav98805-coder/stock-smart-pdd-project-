@@ -44,7 +44,11 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
         });
       });
     } finally {
-      process.env.NODE_ENV = originalNodeEnv;
+      if (originalNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
     }
   });
 
@@ -67,6 +71,18 @@ describe('Phase 20 SPA Routing & Production Static Resolution Tests', () => {
   it('should resolve baseDir directly when running compiled server inside dist/', () => {
     const distPath = resolveDistPath(tempDistDir, tempRoot);
     expect(distPath).toBe(tempDistDir);
+  });
+
+  it('should resolve dist/client fallback layout when dist/index.html is absent', () => {
+    const altRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'stocksmart-client-dist-'));
+    const altClientDir = path.join(altRoot, 'dist', 'client');
+    try {
+      createFixtureDir(altClientDir);
+      const distPath = resolveDistPath(altRoot, altRoot);
+      expect(distPath).toBe(altClientDir);
+    } finally {
+      fs.rmSync(altRoot, { recursive: true, force: true });
+    }
   });
 
   it('should throw descriptive startup error with deduplicated candidate paths when missing', () => {
