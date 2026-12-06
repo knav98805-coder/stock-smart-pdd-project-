@@ -1,31 +1,20 @@
 # StockSmart AI — Security Executive Summary
 
-**Date:** 2026-12-04  
+**Date:** 2026-12-06  
+**Branch:** `deploy-stocksmart-live` | **Commit:** `33f017d`  
 **Scope:** Frontend (React 19), Backend API (Express 4.21), Database (Supabase PostgreSQL), Mobile Client  
-**Quality Gate Status:** ✅ PASSED (Zero Critical / Zero High Vulnerabilities)
+**Quality Gate Status:** PASSED (Zero Critical / Zero High Vulnerabilities)
 
 ---
 
-## 1. Executive Summary
-
-StockSmart AI implements a multi-layer security model engineered to protect retail financial transactions, inventory ledgers, and identity access across Kirana store operations.
-
----
-
-## 2. Security Domain Evaluations
+## 1. Security Domain Evaluations
 
 | Security Domain | Control Standard | Status | Assessment Details |
 |---|---|---|---|
 | **Secret Scanning** | Zero committed credentials | **PASS** | 0 hardcoded secret/credential finding(s) detected. |
-| **Database Layer 1** | PostgreSQL Column Grants | **PASS** | Direct client `UPDATE` and `INSERT` privileges on financial columns revoked from `anon` and `authenticated`. |
+| **SAST Static Scan** | Zero Critical/High patterns | **PASS** | 0 static pattern notice(s) detected. |
+| **Dependency Audit** | Zero Critical/High CVEs | **PASS** | Web/Root: C=0/H=0/M=9; Mobile: C=0/H=0/M=3 |
+| **Database Layer 1** | PostgreSQL Column Grants | **PASS** | Direct client `UPDATE` and `INSERT` privileges on financial columns revoked. |
 | **Database Layer 2** | `SECURITY INVOKER` Trigger Guards | **PASS** | Table-specific trigger functions reject unauthorized client mutations. |
-| **Database Procedures** | `SECURITY DEFINER` Procedures | **PASS** | Atomic sales, stock adjustments, and Khata transactions route through hardened stored procedures. |
-| **API Perimeter** | Helmet Security Headers | **PASS** | Helmet security headers active on Express server. |
-| **DDoS & Abuse Defense** | IP Rate Limiting | **PASS** | `express-rate-limit` bounds API traffic on `/api/`. |
-
----
-
-## 3. Secret Scanning Results
-
-- **Findings:** 0
-- Verified 0 hardcoded secrets across scanned source files.
+| **Database Procedures** | `SECURITY DEFINER` Procedures | **PASS** | Atomic sales, stock adjustments, and Khata transactions route through hardened RPCs. |
+| **API Perimeter** | Helmet + CORS + Rate Limit | **PASS** | Helmet headers, CORS, JSON body limit, and `express-rate-limit` active on `/api/`. |

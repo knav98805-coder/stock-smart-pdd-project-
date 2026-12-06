@@ -41,11 +41,13 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: security-audit-reports
+          name: stocksmart-security-audit-${{ github.run_number }}
           path: |
             testing/security/reports/Web_Security_Report.xlsx
             testing/security/reports/Backend_Security_Report.xlsx
             testing/security/reports/Security_Executive_Summary.md
+            testing/security/reports/security-findings.md
+            testing/security/reports/Security_Audit_Report.html
 
       - name: Generate GitHub Step Summary
         if: always()
@@ -59,3 +61,5 @@ jobs:
           echo "| **Web Report** | \`testing/security/reports/Web_Security_Report.xlsx\` | Excel assessment |" >> $GITHUB_STEP_SUMMARY
           echo "| **Backend Report** | \`testing/security/reports/Backend_Security_Report.xlsx\` | Excel assessment |" >> $GITHUB_STEP_SUMMARY
           echo "| **Executive Summary** | \`testing/security/reports/Security_Executive_Summary.md\` | Markdown summary |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Findings Inventory** | \`testing/security/reports/security-findings.md\` | Severity-graded findings |" >> $GITHUB_STEP_SUMMARY
+          echo "| **HTML Dashboard** | \`testing/security/reports/Security_Audit_Report.html\` | Visual audit report |" >> $GITHUB_STEP_SUMMARY

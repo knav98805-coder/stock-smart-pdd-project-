@@ -90,7 +90,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: api-load-test-reports
+          name: stocksmart-api-load-${{ github.run_number }}
           path: |
             summary.json
             testing/performance/reports/API_Load_Test_Report.xlsx

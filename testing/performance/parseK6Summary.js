@@ -324,19 +324,8 @@ async function main() {
   }
 
   if (!rawData) {
-    // Generate simulated baseline structure if summary.json has not been run yet
-    console.log('No existing summary.json found; generating default baseline structure...');
-    rawData = {
-      metrics: {
-        http_reqs: { count: 3250, rate: 54.16 },
-        http_req_duration: { avg: 14.2, min: 2.1, med: 10.5, max: 210.4, 'p(90)': 28.5, 'p(95)': 42.1, 'p(99)': 85.3 },
-        http_req_failed: { rate: 0.0, passes: 0, fails: 3250 },
-        checks: { rate: 1.0, passes: 6500, fails: 0 },
-        vus_max: { value: 100 },
-        data_received: { count: 2450000 },
-        data_sent: { count: 850000 }
-      }
-    };
+    console.error('Error: No k6 summary.json found in ./reports/summary.json, ./summary.json, or ../../summary.json. Refusing to fabricate metrics.');
+    process.exit(1);
   }
 
   await generateExcelReport(rawData);

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>StockSmart AI — Security Audit Report</title>
+  <style>
+    body { margin: 0; padding: 30px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; }
+    .header { border-bottom: 1px solid #334155; padding-bottom: 15px; margin-bottom: 24px; }
+    .sub { color: #94a3b8; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .card { background: #1e293b; border: 1px solid #334155; padding: 16px; border-radius: 10px; text-align: center; }
+    .val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .lbl { font-size: 11px; text-transform: uppercase; color: #94a3b8; }
+    table { width: 100%; border-collapse: collapse; background: #1e293b; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 13px; }
+    th { background: #111827; color: #94a3b8; font-size: 11px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>StockSmart AI — Security Audit & Vulnerability Report</h1>
+    <div class="sub">Generated: Sun, 06 Dec 2026 13:46:08 GMT | Branch: <code>deploy-stocksmart-live</code> | Commit: <code>33f017d</code></div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="lbl">Security Gate</div><div class="val" style="color:#10b981">PASS</div></div>
+    <div class="card"><div class="lbl">Migrations Scanned</div><div class="val">14</div></div>
+    <div class="card"><div class="lbl">Helmet + Rate Limit</div><div class="val">ACTIVE</div></div>
+    <div class="card"><div class="lbl">NPM Audits</div><div class="val">Web/Root:PASS | Mobile:PASS</div></div>
+  </div>
+  <h2>Findings Inventory</h2>
+  <table>
+    <thead><tr><th>Severity</th><th>Category</th><th>Location</th><th>Detail</th><th>Recommendation</th></tr></thead>
+    <tbody><tr><td><strong>Medium</strong></td><td>NPM Dependency</td><td><code>Web/Root</code></td><td>Critical=0, High=0, Moderate=9, Low=0</td><td>Run npm audit fix or upgrade affected transitive packages</td></tr><tr><td><strong>Medium</strong></td><td>NPM Dependency</td><td><code>Mobile</code></td><td>Critical=0, High=0, Moderate=3, Low=0</td><td>Run npm audit fix or upgrade affected transitive packages</td></tr></tbody>
+  </table>
+</body>
+</html>

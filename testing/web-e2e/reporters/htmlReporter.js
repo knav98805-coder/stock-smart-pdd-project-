@@ -1,10 +1,21 @@
 import fs from 'fs';
 import path from 'path';
+import { execSync } from 'child_process';
 import config from '../selenium.config.js';
+
+function getGitMeta() {
+  const sha = process.env.GITHUB_SHA
+    ? process.env.GITHUB_SHA.slice(0, 8)
+    : (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; } })();
+  const branch = process.env.GITHUB_REF_NAME
+    || (() => { try { return execSync('git branch --show-current', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'unknown'; } })();
+  return { sha, branch };
+}
 
 export function generateHtmlReport(results, outputPath = config.paths.htmlReport) {
   const dir = path.dirname(outputPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const { sha, branch } = getGitMeta();
 
   const totalTests = results.length;
   const passed = results.filter(r => r.status === 'PASS').length;
@@ -154,7 +165,7 @@ export function generateHtmlReport(results, outputPath = config.paths.htmlReport
 <body>
   <div class="header">
     <h1>StockSmart AI — Selenium Web E2E Test Execution Report</h1>
-    <div class="sub">Generated on ${new Date().toUTCString()} | Environment: Headless Chrome (${config.baseUrl})</div>
+    <div class="sub">Generated on ${new Date().toUTCString()} | Branch: <code>${branch}</code> | Commit: <code>${sha}</code> | Target: ${config.baseUrl}</div>
   </div>
 
   <div class="summary-grid">

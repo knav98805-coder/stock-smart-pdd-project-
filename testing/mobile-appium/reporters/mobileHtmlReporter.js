@@ -1,11 +1,22 @@
 import fs from 'fs';
 import path from 'path';
+import { execSync } from 'child_process';
 
 const ROOT_DIR = process.cwd().includes('mobile-appium') ? process.cwd() : path.resolve(process.cwd(), 'testing/mobile-appium');
+
+function getGitMeta() {
+  const sha = process.env.GITHUB_SHA
+    ? process.env.GITHUB_SHA.slice(0, 8)
+    : (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; } })();
+  const branch = process.env.GITHUB_REF_NAME
+    || (() => { try { return execSync('git branch --show-current', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'unknown'; } })();
+  return { sha, branch };
+}
 
 export function generateMobileHtmlReport(results, outputPath = path.resolve(ROOT_DIR, 'reports/Appium_HTML_Report.html')) {
   const dir = path.dirname(outputPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const { sha, branch } = getGitMeta();
 
   const total = results.length;
   const passed = results.filter(r => r.status === 'PASS').length;
@@ -153,7 +164,7 @@ export function generateMobileHtmlReport(results, outputPath = path.resolve(ROOT
 <body>
   <div class="header">
     <h1>StockSmart AI — Appium Mobile E2E Test Execution Report</h1>
-    <div class="sub">Generated on ${new Date().toUTCString()} | Android Native (com.stocksmart.app)</div>
+    <div class="sub">Generated on ${new Date().toUTCString()} | Branch: <code>${branch}</code> | Commit: <code>${sha}</code> | Android Native (com.stocksmart.app)</div>
   </div>
 
   <div class="summary-grid">

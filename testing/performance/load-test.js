@@ -12,26 +12,35 @@ export const options = {
 
 export default function () {
   const baseUrl = (__ENV.BACKEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
-  
-  // Safe, read-only healthcheck endpoint
-  const healthUrl = `${baseUrl}/api/health`;
-  const healthRes = http.get(healthUrl, {
-    headers: {
-      'Accept': 'application/json',
-      'User-Agent': 'StockSmart-k6-LoadTest/1.0'
-    },
-  });
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': 'StockSmart-k6-LoadTest/1.0',
+  };
 
+  // 1. Safe read-only healthcheck endpoint
+  const healthRes = http.get(`${baseUrl}/api/health`, { headers });
   check(healthRes, {
     'health status is 200': (r) => r.status === 200,
     'health body contains status ok': (r) => {
       try {
         const body = JSON.parse(r.body);
         return body && body.status === 'ok';
-      } catch (e) {
+      } catch {
         return false;
       }
     },
+  });
+
+  // 2. Safe read-only readiness endpoint
+  const readyRes = http.get(`${baseUrl}/api/ready`, { headers });
+  check(readyRes, {
+    'ready status is 200 or 503': (r) => r.status === 200 || r.status === 503,
+  });
+
+  // 3. Safe read-only SPA root page
+  const rootRes = http.get(`${baseUrl}/`, { headers: { 'User-Agent': 'StockSmart-k6-LoadTest/1.0' } });
+  check(rootRes, {
+    'root status is 200': (r) => r.status === 200,
   });
 
   // Brief dynamic pause simulating user interaction

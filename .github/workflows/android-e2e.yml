@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: appium-mobile-test-reports
+          name: stocksmart-mobile-appium-${{ github.run_number }}
           path: |
             testing/mobile-appium/reports/Appium_Mobile_Test_Report.xlsx
             testing/mobile-appium/reports/Appium_HTML_Report.html

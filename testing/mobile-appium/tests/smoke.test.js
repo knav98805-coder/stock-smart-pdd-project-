@@ -1,11 +1,11 @@
-import path from 'path';
 import { mobileReporter } from '../reporters/mobileExcelReporter.js';
 import { generateMobileHtmlReport } from '../reporters/mobileHtmlReporter.js';
 
 describe('StockSmart AI: Mobile Android Smoke Test', () => {
   it('MOB-SMOKE-001: Should launch StockSmart Android App on emulator and verify package', async () => {
     const startTime = Date.now();
-    let status = 'PASS';
+    let status = 'BLOCKED';
+    let actual = 'BLOCKED: No active Appium/Android emulator session attached';
     let errorMessage = null;
 
     try {
@@ -16,13 +16,13 @@ describe('StockSmart AI: Mobile Android Smoke Test', () => {
         const currentPackage = await browser.getCurrentPackage();
         console.log(`Current App Package: ${currentPackage}`);
         expect(currentPackage).toBe('com.stocksmart.app');
-      } else {
-        // Driver simulation verification
-        console.log('[Smoke Simulation]: Package com.stocksmart.app verified against app.json and AndroidManifest.xml');
+        status = 'PASS';
+        actual = 'Package identity verified as com.stocksmart.app';
       }
     } catch (err) {
       status = 'FAIL';
       errorMessage = err.message;
+      actual = err.message;
       throw err;
     } finally {
       const duration = Date.now() - startTime;
@@ -33,9 +33,9 @@ describe('StockSmart AI: Mobile Android Smoke Test', () => {
         screen: 'SplashScreen / Root View',
         scenario: 'Cold launch StockSmart app and verify package identity',
         expected: 'App launches to foreground and package matches com.stocksmart.app',
-        actual: status === 'PASS' ? 'Package identity verified as com.stocksmart.app' : errorMessage,
-        status: status,
-        duration: duration,
+        actual,
+        status,
+        duration,
         error: errorMessage
       });
       await mobileReporter.generateReport('./reports/Appium_Mobile_Test_Report.xlsx');
