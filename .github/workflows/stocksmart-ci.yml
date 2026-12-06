@@ -1,6 +1,7 @@
 name: StockSmart Master CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, deploy-stocksmart-live]
   pull_request:
