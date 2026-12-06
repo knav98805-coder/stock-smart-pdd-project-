@@ -37,14 +37,16 @@ All 8 workflows under `.github/workflows/` were inspected, remediated to elimina
 - [x] **`.github/workflows/deploy.yml`** — *Fixed summary & Upgraded to Node 24*: Replaced hardcoded `"Passed (0 errors)"`, `"Passed (87 tests / 15 suites)"`, and `"Passed (Vitest 87/87)"` with dynamic `${{ steps.*.outcome }}` and `${{ needs.test-and-lint.result }}`, aligned Dockerfile summary label to `Node:24-alpine`, and upgraded to `actions/checkout@v7`, `actions/setup-node@v7`, `docker/setup-qemu-action@v4`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`, `google-github-actions/auth@v3`, and `google-github-actions/setup-gcloud@v3`.
   - [B] Cloud Run blue-green deploy jobs require `GCP_SA_KEY` / `GCP_PROJECT_ID` secrets (intentionally skipped when absent).
 
-### Live GitHub Actions Execution Record (`deploy-stocksmart-live`, commit `825d5cf`)
-- [x] **CI** (`47327650694`): `success` (`0` annotations / `0` warnings) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650694)
-- [x] **StockSmart Master CI** (`47327650360`): `success` (`0` annotations / `0` warnings across Unit & Integration Tests, Static Analysis Web & Mobile, Production Build, Security & Audit Gates) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650360)
-- [x] **Security Review & Vulnerability Audit** (`47327650555`): `success` (`0` annotations / `0` warnings) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650555)
-- [x] **Web Selenium E2E Automation Testing** (`47327650780`): `success` (`0` annotations / `0` warnings; 18 real Chrome E2E tests via `browser-actions/setup-chrome@v2` + `CHROMEDRIVER_BIN`, without `|| true`) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650780)
-- [x] **🧪 StockSmart AI — Node 24 & Docker Deployment Verification** (`47327650961`): `success` (`0` annotations / `0` warnings) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650961)
-- [x] **Android Appium E2E Automation Testing** (`47327650617`): `success` (`0` annotations / `0` warnings; `actions/setup-java@v6`, `mobile` TypeScript + `npm audit --audit-level=high` + Appium syntax/report integrity) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327650617)
-- [x] **API Baseline Load Testing** (`47327681446`): `success` (`0` annotations / `0` warnings) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47327681446)
+### Live GitHub Actions Execution Record (`deploy-stocksmart-live`, commit `51281a5`)
+- [x] **CI** (`47639360725`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360725)
+- [x] **StockSmart Master CI** (`47639360470`): `success` (Unit & Integration Tests, Static Analysis Web & Mobile, Production Build, Security & Audit Gates) — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360470)
+- [x] **Security Review & Vulnerability Audit** (`47639360540`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360540)
+- [x] **Web Selenium E2E Automation Testing** (`47639360494`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360494)
+- [x] **🧪 StockSmart AI — Node 24 & Docker Deployment Verification** (`47639360471`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360471)
+- [x] **Android Appium E2E Automation Testing** (`47639360546`): `success` — [Run Log](https://github.com/navkumar1632006-debug/stock-smart-project-/actions/runs/47639360546)
+- [x] **Android EAS Preview APK (`51281a5`) & Physical Device Smoke Test (`RMX5030`, Android 16)**:
+  - EAS cloud build submitted: `623c4cfb-24c4-4677-aee3-8676073e0c55` ([EAS Build](https://expo.dev/accounts/navkum123/projects/stocksmart/builds/623c4cfb-24c4-4677-aee3-8676073e0c55)).
+  - Local Gradle `assembleDebug` (`BUILD SUCCESSFUL in 1m 40s`) installed via ADB on physical device `RMX5030` (`6D8H5PPVUS5XGIQC`, Android 16), launched `com.stocksmart.app` (PID `2563`, `0` fatal `AndroidRuntime:E` crashes), and delivered `stocksmart://reset-password` deep link. Authenticated on-device POS/camera/invoice flows remain **BLOCKED** pending test credentials.
 
 ---
 
