@@ -2,7 +2,7 @@ name: 🧪 StockSmart AI — Node 24 & Docker Deployment Verification
 
 on:
   push:
-    branches: [ "deploy-stocksmart-live" ]
+    branches: [ "main", "deploy-stocksmart-live" ]
   workflow_dispatch:
 
 permissions:

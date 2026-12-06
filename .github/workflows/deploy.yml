@@ -3,7 +3,7 @@ name: 🚀 StockSmart AI — Continuous Integration & Progressive Deployment
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "deploy-stocksmart-live" ]
   pull_request:
     branches: [ "main" ]
 
@@ -51,7 +51,7 @@ jobs:
     name: Docker Multi-Stage Build & Registry Push
     needs: test-and-lint
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/deploy-stocksmart-live'
     outputs:
       image_pushed: ${{ steps.image_plan.outputs.image_pushed }}
       target_registry: ${{ steps.image_plan.outputs.target_registry }}

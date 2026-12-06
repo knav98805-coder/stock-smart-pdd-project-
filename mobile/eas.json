@@ -22,6 +22,15 @@
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_nS_gWJnmUoR1XFs-yFUqcw_NSwwgsxd"
       }
     },
+    "staging": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "staging"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "env": {

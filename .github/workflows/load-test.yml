@@ -8,7 +8,7 @@ on:
         required: false
         default: 'http://localhost:3000'
   push:
-    branches: [main]
+    branches: [main, deploy-stocksmart-live]
   pull_request:
     branches: [main]
 
