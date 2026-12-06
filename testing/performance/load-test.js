@@ -11,7 +11,7 @@ export const options = {
 };
 
 export default function () {
-  const baseUrl = (__ENV.BACKEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const baseUrl = (__ENV.BACKEND_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
   const headers = {
     Accept: 'application/json',
     'User-Agent': 'StockSmart-k6-LoadTest/1.0',
@@ -34,7 +34,7 @@ export default function () {
   // 2. Safe read-only readiness endpoint
   const readyRes = http.get(`${baseUrl}/api/ready`, { headers });
   check(readyRes, {
-    'ready status is 200 or 503': (r) => r.status === 200 || r.status === 503,
+    'ready status is 200': (r) => r.status === 200,
   });
 
   // 3. Safe read-only SPA root page

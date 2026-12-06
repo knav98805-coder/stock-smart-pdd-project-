@@ -33,25 +33,32 @@ jobs:
 
       - name: Start Local API Server (if localhost target)
         id: server_start
+        env:
+          NODE_ENV: production
+          PORT: "3000"
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: |
-          TARGET_URL="${{ github.event.inputs.target_url || 'http://localhost:3000' }}"
+          TARGET_URL="${{ github.event.inputs.target_url || 'http://127.0.0.1:3000' }}"
           echo "Target URL is $TARGET_URL"
           if [[ "$TARGET_URL" == *"localhost"* || "$TARGET_URL" == *"127.0.0.1"* ]]; then
-            echo "Starting background Express server..."
-            npx tsx server.ts &
+            echo "Building production web assets and Express server..."
+            npm run build
+            echo "Starting built production Express server..."
+            node dist/server.cjs &
             echo "SRV_PID=$!" >> $GITHUB_ENV
             READY=0
             for i in {1..30}; do
-              if curl -sf http://localhost:3000/api/health | grep -q "ok"; then
-                echo "Server is ready!"
+              if curl -sf http://127.0.0.1:3000/api/health | grep -q "ok" && curl -sf http://127.0.0.1:3000/api/ready | grep -q '"ready":true'; then
+                echo "Server health and readiness endpoints are ready (HTTP 200)!"
                 READY=1
                 break
               fi
-              echo "Waiting for server to start... ($i/30)"
+              echo "Waiting for server health & readiness... ($i/30)"
               sleep 1
             done
             if [ "$READY" -ne 1 ]; then
-              echo "::error::Express server failed to become healthy within 30s"
+              echo "::error::Express server failed to become healthy and ready within 30s"
               exit 1
             fi
           fi
@@ -63,7 +70,7 @@ jobs:
         id: k6_run
         continue-on-error: true
         env:
-          BACKEND_URL: ${{ github.event.inputs.target_url || 'http://localhost:3000' }}
+          BACKEND_URL: ${{ github.event.inputs.target_url || 'http://127.0.0.1:3000' }}
         run: |
           if [ -f "testing/performance/load-test.js" ]; then
             k6 run --summary-export=summary.json testing/performance/load-test.js
