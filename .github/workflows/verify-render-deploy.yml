@@ -39,6 +39,9 @@ jobs:
 
       - name: 6. Host Production Build
         id: step_build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: npm run build
 
       - name: 7. Set up Docker Buildx
@@ -47,18 +50,28 @@ jobs:
 
       - name: 8. Build Docker Image Locally
         id: step_docker_build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: |
           docker build \
+            --build-arg VITE_SUPABASE_URL="$VITE_SUPABASE_URL" \
+            --build-arg VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY" \
             --tag stocksmart-test:local \
             --file Dockerfile .
 
       - name: 9. Run Containerized Application
         id: step_docker_run
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder' }}
         run: |
           docker run -d \
             --name stocksmart-app-test \
             -p 4199:3000 \
             -e PORT=3000 \
+            -e VITE_SUPABASE_URL="$VITE_SUPABASE_URL" \
+            -e VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY" \
             stocksmart-test:local
 
       - name: 10. Verify Container Health & Routes
@@ -127,12 +140,13 @@ jobs:
           # Validate /api/ready readiness payload & Helmet nosniff header
           READY_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4199/api/ready)
           READY_BODY=$(curl -s http://127.0.0.1:4199/api/ready)
-          if [ "$READY_CODE" != "200" ] && [ "$READY_CODE" != "503" ]; then
-            echo "::error::Expected HTTP 200 or 503 on /api/ready, got $READY_CODE"
+          if [ "$READY_CODE" != "200" ]; then
+            echo "::error::Expected HTTP 200 on /api/ready, got $READY_CODE ($READY_BODY)"
             exit 1
           fi
+          echo "$READY_BODY" | grep -q '"ready":true' || { echo "::error::Expected ready:true on /api/ready, got: $READY_BODY"; exit 1; }
           echo "$READY_BODY" | grep -q '"architecture":"supabase"' || { echo "::error::Expected Supabase readiness JSON on /api/ready, got: $READY_BODY"; exit 1; }
-          echo "$READY_BODY" | grep -q '"databaseConfigured":' || { echo "::error::Expected databaseConfigured field on /api/ready, got: $READY_BODY"; exit 1; }
+          echo "$READY_BODY" | grep -q '"databaseConfigured":true' || { echo "::error::Expected databaseConfigured:true on /api/ready, got: $READY_BODY"; exit 1; }
           curl -sI http://127.0.0.1:4199/api/health | grep -qi "x-content-type-options: nosniff" || { echo "::error::Missing Helmet x-content-type-options: nosniff header"; exit 1; }
 
           echo "All container endpoint assertions passed successfully."
