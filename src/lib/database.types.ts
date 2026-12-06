@@ -392,6 +392,13 @@ export interface Database {
         }
         Returns: Json
       }
+      link_sales_to_invoice: {
+        Args: {
+          p_invoice_id: string
+          p_sale_ids: string[]
+        }
+        Returns: number
+      }
       process_khata_transaction: {
         Args: {
           p_store_id: string

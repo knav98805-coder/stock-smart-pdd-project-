@@ -238,7 +238,7 @@ describe('Phase 22 Database Alignment & Security Guards', () => {
     expect(batches[0].discountedPrice).toBe(30);
   });
 
-  it('invoiceService populates invoice line items via saleIds cache even when Phase 22 revokes UPDATE on sales', async () => {
+  it('invoiceService calls link_sales_to_invoice RPC and falls back to saleIds cache when PGRST202 (pre-migration)', async () => {
     const saleRows = [
       {
         id: 'sale-1',
@@ -272,9 +272,6 @@ describe('Phase 22 Database Alignment & Security Guards', () => {
             in: vi.fn().mockResolvedValue({ data: saleRows, error: null }),
             eq: vi.fn().mockResolvedValue({ data: [], error: null }),
           })),
-          update: vi.fn().mockReturnValue({
-            in: vi.fn().mockResolvedValue({ error: { code: '42501', message: 'permission denied for table sales' } }),
-          }),
         };
       }
       if (table === 'invoices') {
@@ -294,6 +291,12 @@ describe('Phase 22 Database Alignment & Security Guards', () => {
       return {};
     });
 
+    // 1. Pre-migration PGRST202 fallback
+    (supabase.rpc as any).mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function public.link_sales_to_invoice' },
+    });
+
     const invoiceId = await invoiceService.createInvoiceFromSales(
       ['sale-1'],
       { name: 'Walk-in Customer', contact: '', gstin: '' },
@@ -301,12 +304,64 @@ describe('Phase 22 Database Alignment & Security Guards', () => {
       'In-Store'
     );
     expect(invoiceId).toBe('inv-1');
+    expect(supabase.rpc).toHaveBeenCalledWith('link_sales_to_invoice', {
+      p_invoice_id: 'inv-1',
+      p_sale_ids: ['sale-1'],
+    });
 
     const invoice = await invoiceService.getInvoice(invoiceId);
     expect(invoice).not.toBeNull();
     expect(invoice?.items).toHaveLength(1);
     expect(invoice?.items?.[0].productName).toBe('Amul Butter');
     expect(invoice?.items?.[0].total).toBe(210);
+
+    // 2. Post-migration success & idempotent duplicate request (returns 1, then 0)
+    (supabase.rpc as any).mockResolvedValueOnce({ data: 1, error: null });
+    await expect(
+      invoiceService.createInvoiceFromSales(
+        ['sale-1'],
+        { name: 'Walk-in Customer', contact: '', gstin: '' },
+        'Cash',
+        'In-Store'
+      )
+    ).resolves.toBe('inv-1');
+
+    (supabase.rpc as any).mockResolvedValueOnce({ data: 0, error: null });
+    await expect(
+      invoiceService.createInvoiceFromSales(
+        ['sale-1', 'sale-1'],
+        { name: 'Walk-in Customer', contact: '', gstin: '' },
+        'Cash',
+        'In-Store'
+      )
+    ).resolves.toBe('inv-1');
+
+    // 3. Explicit error on authorization failure (42501) or missing invoice (P0002)
+    (supabase.rpc as any).mockResolvedValueOnce({
+      data: null,
+      error: { code: '42501', message: 'Unauthorized: Insufficient store role to link invoice sales.' },
+    });
+    await expect(
+      invoiceService.createInvoiceFromSales(
+        ['sale-1'],
+        { name: 'Walk-in Customer', contact: '', gstin: '' },
+        'Cash',
+        'In-Store'
+      )
+    ).rejects.toThrow(/Failed to link sales to invoice/);
+
+    (supabase.rpc as any).mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0002', message: 'Invoice not found.' },
+    });
+    await expect(
+      invoiceService.createInvoiceFromSales(
+        ['sale-1'],
+        { name: 'Walk-in Customer', contact: '', gstin: '' },
+        'Cash',
+        'In-Store'
+      )
+    ).rejects.toThrow(/Invoice not found/);
   });
 
   it('mobile rbacApi.inviteStaff uses canonical PostgreSQL invite_staff_by_email parameter names', () => {

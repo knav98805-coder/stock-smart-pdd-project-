@@ -195,19 +195,20 @@ export const invoiceService = {
     const invoiceId = invoiceResult.id;
     invoiceSaleCache.set(invoiceId, saleIds);
 
-    // 4. Link the Sales to the new Invoice (may be blocked under Phase 22 read-only sales grants)
-    const { error: updateError } = await supabase
-      .from('sales')
-      .update({ invoice_id: invoiceId })
-      .in('id', saleIds);
+    // 4. Link the Sales to the new Invoice via Phase 23 SECURITY DEFINER RPC
+    const { error: linkError } = await supabase.rpc('link_sales_to_invoice', {
+      p_invoice_id: invoiceId,
+      p_sale_ids: saleIds,
+    });
 
-    if (updateError) {
-      if (updateError.code === 'PGRST204') {
-         console.warn('Migration warning: Sales table lacks invoice_id column.');
-      } else if (updateError.code === '42501') {
-         console.info('Phase 22 read-only sales policy active; using cached sale linkage for invoice view.');
+    if (linkError) {
+      if (linkError.code === 'PGRST202') {
+        // Pre-migration compatibility: RPC not yet deployed; retain in-session cache only
+        console.warn(
+          'Phase 23 migration pending: link_sales_to_invoice RPC not found; using in-session cache only.'
+        );
       } else {
-         console.warn('Failed to link sales to invoice:', updateError);
+        throw new Error(`Failed to link sales to invoice: ${linkError.message}`);
       }
     }
 
