@@ -1,6 +1,6 @@
 # StockSmart AI — Security Findings & Policy Gate
 
-**Date:** 2026-12-06 | **Branch:** `deploy-stocksmart-live` | **Commit:** `33f017d`  
+**Date:** 2026-12-10 | **Branch:** `deploy-stocksmart-live` | **Commit:** `b7a73ea`  
 **Policy Gate:** Fails CI on any **Critical** or **High** secret, SAST, DB control, or `npm audit` finding.
 
 ## Findings Inventory
