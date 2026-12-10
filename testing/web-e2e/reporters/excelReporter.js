@@ -232,6 +232,8 @@ export class SeleniumExcelReporter {
     const tmpPath = `${outputPath}.tmp-${process.pid}.xlsx`;
     await workbook.xlsx.writeFile(tmpPath);
     fs.renameSync(tmpPath, outputPath);
+    const jsonPath = path.join(dir, 'web-results.json');
+    fs.writeFileSync(jsonPath, JSON.stringify({ generatedAt: new Date().toISOString(), baseUrl: config.baseUrl, browser: config.browser, headless: config.headless, results: this.results }, null, 2));
     console.log(`[Excel Report Generated]: ${outputPath}`);
     return outputPath;
   }

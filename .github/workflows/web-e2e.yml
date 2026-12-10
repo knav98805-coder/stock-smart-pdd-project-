@@ -110,6 +110,10 @@ jobs:
             npm test
           fi
 
+      - name: Generate Combined E2E Excel Analysis
+        if: always()
+        run: node testing/scripts/generate-excel-report.js
+
       - name: Upload Test Report Artifacts (Excel, HTML & Screenshots)
         uses: actions/upload-artifact@v7
         if: always()
@@ -118,7 +122,10 @@ jobs:
           path: |
             testing/web-e2e/reports/Selenium_Test_Report.xlsx
             testing/web-e2e/reports/Selenium_HTML_Report.html
+            testing/web-e2e/reports/web-results.json
             testing/web-e2e/reports/screenshots/
+            testing/reports/excel/StockSmart_AI_E2E_Test_Analysis.xlsx
+            testing/reports/combined/Combined_E2E_Summary.md
             BrainBattleE2E/reports/excel/Web_Test_Report.xlsx
             BrainBattleE2E/reports/html/execution-report.html
             BrainBattleE2E/reports/screenshots/

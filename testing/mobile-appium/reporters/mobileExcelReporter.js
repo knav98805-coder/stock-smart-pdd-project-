@@ -224,6 +224,8 @@ export class MobileExcelReporter {
     styleTable(ws8, 3, ['Result Status', 'Test Count', 'Percentage', 'Operational Classification'], distRows);
 
     await workbook.xlsx.writeFile(outputPath);
+    const jsonPath = path.join(dir, 'mobile-results.json');
+    fs.writeFileSync(jsonPath, JSON.stringify({ generatedAt: new Date().toISOString(), packageId: 'com.stocksmart.app', results: this.results }, null, 2));
     console.log(`[Mobile Excel Report Generated]: ${outputPath}`);
     return outputPath;
   }
