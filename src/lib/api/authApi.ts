@@ -1,6 +1,13 @@
 import { supabase } from '../supabase/client';
 import { Session, User } from '@supabase/supabase-js';
 
+export function getSafeWebRedirectUrl(path: string = '/'): string {
+  if (typeof window === 'undefined') return path;
+  const origin = window.location.origin;
+  const normalizedPath = path.startsWith('/') && !path.startsWith('//') ? path : '/';
+  return `${origin}${normalizedPath}`;
+}
+
 export const authApi = {
   async getSession(): Promise<{ session: Session | null; user: User | null; error: Error | null }> {
     try {
@@ -20,7 +27,8 @@ export const authApi = {
 
   async signIn(email: string, password: string): Promise<{ data: any; error: Error | null }> {
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      const cleanEmail = email.trim().toLowerCase();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
       if (error) throw error;
       return { data, error: null };
     } catch (error: any) {
@@ -34,7 +42,11 @@ export const authApi = {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: getSafeWebRedirectUrl('/auth/callback'),
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'select_account',
+          },
         }
       });
       if (error) throw error;
@@ -47,11 +59,12 @@ export const authApi = {
 
   async signUp(email: string, password: string): Promise<{ data: any; error: Error | null }> {
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: cleanEmail,
         password,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: getSafeWebRedirectUrl('/auth/callback'),
         }
       });
       if (error) throw error;
@@ -64,11 +77,12 @@ export const authApi = {
 
   async resendVerification(email: string): Promise<{ error: Error | null }> {
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email,
+        email: cleanEmail,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: getSafeWebRedirectUrl('/auth/callback'),
         }
       });
       if (error) throw error;
@@ -92,8 +106,9 @@ export const authApi = {
 
   async resetPasswordForEmail(email: string): Promise<{ error: Error | null }> {
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+      const cleanEmail = email.trim().toLowerCase();
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: getSafeWebRedirectUrl('/reset-password'),
       });
       if (error) throw error;
       return { error: null };

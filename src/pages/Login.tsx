@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import { Store, Lock, Mail, Loader2, AlertCircle } from 'lucide-react';
+import { Store, Lock, Mail, Loader2, AlertCircle, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { authApi } from '../lib/api/authApi';
 
 export const Login: React.FC<{ onNavigateSignup?: () => void }> = ({ onNavigateSignup }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false);
   const [forgotPasswordSuccess, setForgotPasswordSuccess] = useState(false);
 
   const handleGoogleSignIn = async () => {
+    if (isLoading || isGoogleLoading) return;
     setErrorMsg(null);
+    setSuccessMsg(null);
     setIsGoogleLoading(true);
     const { error } = await authApi.signInWithGoogle();
     if (error) {
@@ -23,7 +27,9 @@ export const Login: React.FC<{ onNavigateSignup?: () => void }> = ({ onNavigateS
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || isGoogleLoading) return;
     setErrorMsg(null);
+    setSuccessMsg(null);
     setForgotPasswordSuccess(false);
 
     // Basic validation
@@ -76,14 +82,16 @@ export const Login: React.FC<{ onNavigateSignup?: () => void }> = ({ onNavigateS
   };
 
   const handleResend = async () => {
-    if (!email) return;
+    if (!email.trim() || isLoading) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
     setIsLoading(true);
     const { error } = await authApi.resendVerification(email);
     setIsLoading(false);
     if (error) {
       setErrorMsg("Failed to resend verification email. Please try again.");
     } else {
-      setErrorMsg("Verification email resent. Please check your inbox.");
+      setSuccessMsg("Verification email resent. Please check your inbox and spam folder.");
     }
   };
 
@@ -125,6 +133,13 @@ export const Login: React.FC<{ onNavigateSignup?: () => void }> = ({ onNavigateS
                     </button>
                   </div>
                 )}
+              </div>
+            )}
+
+            {successMsg && (
+              <div role="status" className="bg-emerald-50 border border-emerald-200 p-4 rounded-xl flex items-start space-x-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-sm text-emerald-700 font-medium">{successMsg}</p>
               </div>
             )}
 
@@ -182,14 +197,22 @@ export const Login: React.FC<{ onNavigateSignup?: () => void }> = ({ onNavigateS
                   <input
                     id="password"
                     name="password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     required={!isForgotPasswordMode}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="focus:ring-indigo-500 focus:border-indigo-500 block w-full pl-10 sm:text-sm border-slate-300 rounded-xl py-3 bg-slate-50 border hover:bg-white transition-colors"
+                    className="focus:ring-indigo-500 focus:border-indigo-500 block w-full pl-10 pr-10 sm:text-sm border-slate-300 rounded-xl py-3 bg-slate-50 border hover:bg-white transition-colors"
                     placeholder="••••••••"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                  </button>
                 </div>
               </div>
             )}

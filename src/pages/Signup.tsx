@@ -1,27 +1,35 @@
 import React, { useState } from 'react';
-import { Store, Lock, Mail, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Store, Lock, Mail, Loader2, AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { authApi } from '../lib/api/authApi';
 
 export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [resendStatus, setResendStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrorMsg(null);
+    setResendStatus(null);
 
-    // Validation
     if (!email.trim() || !password.trim() || !confirmPassword.trim()) {
       setErrorMsg("All fields are required.");
       return;
     }
 
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setErrorMsg("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg("Password must be at least 6 characters long.");
       return;
     }
 
@@ -32,15 +40,23 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
 
     setIsLoading(true);
 
-    const { error } = await authApi.signUp(email, password);
+    const { data, error } = await authApi.signUp(email, password);
 
     if (error) {
       setErrorMsg(error.message || "Unable to sign up. Please try again.");
       setIsLoading(false);
-    } else {
-      setIsSuccess(true);
-      setIsLoading(false);
+      return;
     }
+
+    // Supabase returns an empty identities array if the email is already registered
+    if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      setErrorMsg("An account with this email already exists. Please sign in or reset your password.");
+      setIsLoading(false);
+      return;
+    }
+
+    setIsSuccess(true);
+    setIsLoading(false);
   };
 
   if (isSuccess) {
@@ -51,7 +67,7 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
             <CheckCircle className="mx-auto h-12 w-12 text-emerald-500" />
             <h2 className="mt-4 text-2xl font-bold text-slate-900">Account Created</h2>
             <p className="mt-2 text-sm text-slate-600">
-              Please check your email to verify your account before signing in.
+              We sent a verification link to <span className="font-semibold text-slate-800">{email.trim().toLowerCase()}</span>. Please check your inbox and spam folder before signing in.
             </p>
             <div className="mt-6 space-y-3">
               <button
@@ -60,16 +76,18 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
               >
                 Return to sign in
               </button>
-              
+
               <button
                 onClick={async () => {
+                  if (isLoading) return;
+                  setResendStatus(null);
                   setIsLoading(true);
                   const { error } = await authApi.resendVerification(email);
                   setIsLoading(false);
                   if (error) {
-                    setErrorMsg("Failed to resend verification email.");
+                    setResendStatus({ type: 'error', text: error.message || 'Failed to resend verification email.' });
                   } else {
-                    setErrorMsg("Verification email resent. Please check your inbox.");
+                    setResendStatus({ type: 'success', text: 'Verification email resent. Please check your inbox.' });
                   }
                 }}
                 disabled={isLoading}
@@ -85,9 +103,12 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
                 )}
               </button>
 
-              {errorMsg && (
-                <div className="mt-2 text-sm text-center font-medium text-indigo-600">
-                  {errorMsg}
+              {resendStatus && (
+                <div
+                  role={resendStatus.type === 'error' ? 'alert' : 'status'}
+                  className={`mt-2 text-sm text-center font-medium ${resendStatus.type === 'error' ? 'text-rose-600' : 'text-emerald-600'}`}
+                >
+                  {resendStatus.text}
                 </div>
               )}
             </div>
@@ -116,11 +137,11 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow-xl shadow-slate-200/50 sm:rounded-3xl sm:px-10 border border-slate-100">
           <form className="space-y-6" onSubmit={handleSubmit}>
-            
+
             {errorMsg && (
               <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl flex items-start space-x-3">
-                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <p className="text-sm text-rose-700 font-medium">{errorMsg}</p>
+                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <p role="alert" data-testid="auth-error-message" className="text-sm text-rose-700 font-medium">{errorMsg}</p>
               </div>
             )}
 
@@ -157,14 +178,22 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="focus:ring-indigo-500 focus:border-indigo-500 block w-full pl-10 sm:text-sm border-slate-300 rounded-xl py-3 bg-slate-50 border hover:bg-white transition-colors"
+                  className="focus:ring-indigo-500 focus:border-indigo-500 block w-full pl-10 pr-10 sm:text-sm border-slate-300 rounded-xl py-3 bg-slate-50 border hover:bg-white transition-colors"
                   placeholder="••••••••"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                </button>
               </div>
             </div>
 
@@ -179,7 +208,7 @@ export const Signup: React.FC<{ onNavigateLogin?: () => void }> = ({ onNavigateL
                 <input
                   id="confirmPassword"
                   name="confirmPassword"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
                   value={confirmPassword}
