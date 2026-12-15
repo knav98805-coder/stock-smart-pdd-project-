@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { authApi, getSafeWebRedirectUrl } from '../authApi';
-import { AuthProvider, useAuth } from '../../../hooks/useAuth';
+import { AuthProvider, useAuth, __resetAuthCallbackLockForTests } from '../../../hooks/useAuth';
 import { Login } from '../../../pages/Login';
 import { Signup } from '../../../pages/Signup';
 import { ResetPassword } from '../../../pages/ResetPassword';
@@ -23,6 +23,7 @@ vi.mock('../../supabase/client', () => ({
       updateUser: vi.fn(),
       exchangeCodeForSession: vi.fn(),
       verifyOtp: vi.fn(),
+      setSession: vi.fn(),
       onAuthStateChange: vi.fn((cb: any) => {
         authChangeCallbacks.push(cb);
         return { data: { subscription: { unsubscribe: vi.fn() } } };
@@ -46,6 +47,7 @@ function AuthProbe() {
 describe('StockSmart Web Authentication — Complete Flow & UI Suite', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetAuthCallbackLockForTests();
     authChangeCallbacks.length = 0;
     window.history.replaceState(null, '', '/');
     (supabase.auth.getSession as any).mockResolvedValue({ data: { session: null }, error: null });
@@ -137,6 +139,46 @@ describe('StockSmart Web Authentication — Complete Flow & UI Suite', () => {
     expect(supabase.auth.exchangeCodeForSession).toHaveBeenCalledWith('pkce-auth-code');
     expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('');
+  });
+
+  it('prevents duplicate exchangeCodeForSession calls under React.StrictMode', async () => {
+    window.history.replaceState(null, '', '/auth/callback?code=strict-mode-code');
+    const mockSession = { user: { id: 'u1', email: 'strict@store.com' } };
+    (supabase.auth.getSession as any)
+      .mockResolvedValueOnce({ data: { session: null }, error: null })
+      .mockResolvedValue({ data: { session: mockSession }, error: null });
+    (supabase.auth.exchangeCodeForSession as any).mockResolvedValue({ data: { session: mockSession }, error: null });
+
+    render(
+      <React.StrictMode>
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>
+      </React.StrictMode>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('probe-state')).toHaveTextContent('authed:strict@store.com'));
+    expect(supabase.auth.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles implicit #access_token callback and strips URL hash', async () => {
+    window.history.replaceState(null, '', '/#access_token=at-123&refresh_token=rt-456');
+    const mockSession = { user: { id: 'u2', email: 'implicit@store.com' } };
+    (supabase.auth.setSession as any).mockResolvedValue({ data: { session: mockSession }, error: null });
+    (supabase.auth.getSession as any).mockResolvedValue({ data: { session: mockSession }, error: null });
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('probe-state')).toHaveTextContent('authed:implicit@store.com'));
+    expect(supabase.auth.setSession).toHaveBeenCalledWith({
+      access_token: 'at-123',
+      refresh_token: 'rt-456',
+    });
+    expect(window.location.hash).toBe('');
   });
 
   it('enters password recovery mode on PASSWORD_RECOVERY event', async () => {

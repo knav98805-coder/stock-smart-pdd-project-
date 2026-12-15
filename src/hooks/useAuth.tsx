@@ -16,6 +16,17 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Single-flight lock to prevent React.StrictMode double-mount from exchanging a PKCE code twice
+let inFlightCallbackUrl: string | null = null;
+let inFlightCallbackPromise: Promise<{ error: Error | null; recovery: boolean }> | null = null;
+const processedCallbackUrls = new Set<string>();
+
+export function __resetAuthCallbackLockForTests() {
+  inFlightCallbackUrl = null;
+  inFlightCallbackPromise = null;
+  processedCallbackUrls.clear();
+}
+
 function mapAuthCallbackError(rawError: string): string {
   const decoded = decodeURIComponent(rawError.replace(/\+/g, ' '));
   const lower = decoded.toLowerCase();
@@ -31,6 +42,98 @@ function mapAuthCallbackError(rawError: string): string {
   return decoded;
 }
 
+async function processUrlCallbackOnce(): Promise<{ error: Error | null; recovery: boolean }> {
+  if (typeof window === 'undefined') {
+    return { error: null, recovery: false };
+  }
+
+  const currentHref = window.location.href;
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+  const callbackError =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description') ||
+    hashParams.get('error') ||
+    searchParams.get('error');
+
+  const callbackType = searchParams.get('type') || hashParams.get('type');
+  const code = searchParams.get('code');
+  const tokenHash = searchParams.get('token_hash');
+  const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
+  const isAuthCallbackRoute = window.location.pathname === '/auth/callback';
+
+  const hasCallbackParams = Boolean(
+    callbackError || code || tokenHash || accessToken || isAuthCallbackRoute
+  );
+
+  if (!hasCallbackParams) {
+    return { error: null, recovery: callbackType === 'recovery' };
+  }
+
+  if (processedCallbackUrls.has(currentHref)) {
+    return { error: null, recovery: callbackType === 'recovery' };
+  }
+
+  if (inFlightCallbackPromise && inFlightCallbackUrl === currentHref) {
+    return inFlightCallbackPromise;
+  }
+
+  inFlightCallbackUrl = currentHref;
+  inFlightCallbackPromise = (async () => {
+    let resultError: Error | null = null;
+    const isRecovery = callbackType === 'recovery';
+
+    try {
+      if (callbackError) {
+        resultError = new Error(mapAuthCallbackError(callbackError));
+      } else if (code) {
+        const { session: existingSession } = await authApi.getSession();
+        if (!existingSession && typeof supabase?.auth?.exchangeCodeForSession === 'function') {
+          const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeErr) {
+            // Re-check session in case another listener/tab already completed the exchange
+            const { session: retrySession } = await authApi.getSession();
+            if (!retrySession) {
+              resultError = new Error(mapAuthCallbackError(exchangeErr.message));
+            }
+          }
+        }
+      } else if (tokenHash && callbackType && typeof supabase?.auth?.verifyOtp === 'function') {
+        const { error: otpErr } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: callbackType as any,
+        });
+        if (otpErr) {
+          resultError = new Error(mapAuthCallbackError(otpErr.message));
+        }
+      } else if (accessToken && refreshToken && typeof supabase?.auth?.setSession === 'function') {
+        const { error: setErr } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (setErr) {
+          resultError = new Error(mapAuthCallbackError(setErr.message));
+        }
+      }
+
+      processedCallbackUrls.add(currentHref);
+      const cleanPath = isAuthCallbackRoute ? '/' : window.location.pathname;
+      window.history.replaceState(null, '', cleanPath);
+    } catch (err: any) {
+      resultError = err instanceof Error ? err : new Error(String(err));
+    } finally {
+      inFlightCallbackUrl = null;
+      inFlightCallbackPromise = null;
+    }
+
+    return { error: resultError, recovery: isRecovery };
+  })();
+
+  return inFlightCallbackPromise;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -43,79 +146,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     async function initializeAuth() {
       try {
-        if (typeof window !== 'undefined') {
-          const searchParams = new URLSearchParams(window.location.search);
-          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const { error: cbError, recovery } = await processUrlCallbackOnce();
+        if (!mounted) return;
 
-          const callbackError =
-            hashParams.get('error_description') ||
-            searchParams.get('error_description') ||
-            hashParams.get('error') ||
-            searchParams.get('error');
+        if (recovery) {
+          setIsPasswordRecoveryMode(true);
+        }
 
-          if (callbackError) {
-            setError(new Error(mapAuthCallbackError(callbackError)));
-            window.history.replaceState(null, '', window.location.pathname);
-          }
-
-          const callbackType = searchParams.get('type') || hashParams.get('type');
-          if (callbackType === 'recovery') {
-            setIsPasswordRecoveryMode(true);
-          }
-
-          // Fallback PKCE exchange or token_hash verification if not already processed by detectSessionInUrl
-          const code = searchParams.get('code');
-          const tokenHash = searchParams.get('token_hash');
-
-          if (code && !callbackError) {
-            const { session: existingSession } = await authApi.getSession();
-            if (!existingSession && typeof supabase?.auth?.exchangeCodeForSession === 'function') {
-              const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
-              if (exchangeErr && mounted) {
-                setError(new Error(mapAuthCallbackError(exchangeErr.message)));
-              }
-            }
-            window.history.replaceState(
-              null,
-              '',
-              window.location.pathname === '/auth/callback' ? '/' : window.location.pathname
-            );
-          } else if (tokenHash && callbackType && !callbackError) {
-            if (typeof supabase?.auth?.verifyOtp === 'function') {
-              const { error: otpErr } = await supabase.auth.verifyOtp({
-                token_hash: tokenHash,
-                type: callbackType as any,
-              });
-              if (otpErr && mounted) {
-                setError(new Error(mapAuthCallbackError(otpErr.message)));
-              }
-            }
-            window.history.replaceState(
-              null,
-              '',
-              window.location.pathname === '/auth/callback' ? '/' : window.location.pathname
-            );
-          } else if (
-            (hashParams.has('access_token') || window.location.pathname === '/auth/callback') &&
-            !callbackError
-          ) {
-            // Strip sensitive hash tokens after supabase-js processes them
-            await authApi.getSession();
-            window.history.replaceState(
-              null,
-              '',
-              window.location.pathname === '/auth/callback' ? '/' : window.location.pathname
-            );
-          }
+        if (cbError) {
+          setError(cbError);
         }
 
         const { session: currentSession, user: currentUser, error: fetchError } = await authApi.getSession();
 
         if (!mounted) return;
 
-        if (fetchError) {
+        if (fetchError && !cbError) {
           setError(fetchError);
-        } else {
+        } else if (currentSession) {
           setSession(currentSession);
           setUser(currentUser);
         }
