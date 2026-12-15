@@ -42,6 +42,10 @@ function mapAuthCallbackError(rawError: string): string {
   return decoded;
 }
 
+function logAuthStage(stage: string, details: Record<string, unknown>) {
+  console.info('[StockSmart Auth]', { stage, ...details });
+}
+
 async function processUrlCallbackOnce(): Promise<{ error: Error | null; recovery: boolean }> {
   if (typeof window === 'undefined') {
     return { error: null, recovery: false };
@@ -85,43 +89,71 @@ async function processUrlCallbackOnce(): Promise<{ error: Error | null; recovery
     let resultError: Error | null = null;
     const isRecovery = callbackType === 'recovery';
 
+    logAuthStage('callback_start', {
+      pathname: window.location.pathname,
+      hasCode: Boolean(code),
+      hasTokenHash: Boolean(tokenHash),
+      hasAccessToken: Boolean(accessToken),
+      hasError: Boolean(callbackError),
+      recovery: isRecovery,
+    });
+
     try {
       if (callbackError) {
+        logAuthStage('callback_provider_error', { pathname: window.location.pathname });
         resultError = new Error(mapAuthCallbackError(callbackError));
       } else if (code) {
         const { session: existingSession } = await authApi.getSession();
         if (!existingSession && typeof supabase?.auth?.exchangeCodeForSession === 'function') {
+          logAuthStage('pkce_exchange_start', { pathname: window.location.pathname });
           const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeErr) {
             // Re-check session in case another listener/tab already completed the exchange
             const { session: retrySession } = await authApi.getSession();
             if (!retrySession) {
+              logAuthStage('pkce_exchange_error', { pathname: window.location.pathname });
               resultError = new Error(mapAuthCallbackError(exchangeErr.message));
+            } else {
+              logAuthStage('pkce_exchange_recovered_existing_session', { pathname: window.location.pathname });
             }
+          } else {
+            logAuthStage('pkce_exchange_success', { pathname: window.location.pathname });
           }
+        } else {
+          logAuthStage('pkce_skipped_existing_session', { pathname: window.location.pathname });
         }
       } else if (tokenHash && callbackType && typeof supabase?.auth?.verifyOtp === 'function') {
+        logAuthStage('otp_verify_start', { pathname: window.location.pathname, recovery: isRecovery });
         const { error: otpErr } = await supabase.auth.verifyOtp({
           token_hash: tokenHash,
           type: callbackType as any,
         });
         if (otpErr) {
+          logAuthStage('otp_verify_error', { pathname: window.location.pathname });
           resultError = new Error(mapAuthCallbackError(otpErr.message));
+        } else {
+          logAuthStage('otp_verify_success', { pathname: window.location.pathname });
         }
       } else if (accessToken && refreshToken && typeof supabase?.auth?.setSession === 'function') {
+        logAuthStage('implicit_session_start', { pathname: window.location.pathname });
         const { error: setErr } = await supabase.auth.setSession({
           access_token: accessToken,
           refresh_token: refreshToken,
         });
         if (setErr) {
+          logAuthStage('implicit_session_error', { pathname: window.location.pathname });
           resultError = new Error(mapAuthCallbackError(setErr.message));
+        } else {
+          logAuthStage('implicit_session_success', { pathname: window.location.pathname });
         }
       }
 
       processedCallbackUrls.add(currentHref);
       const cleanPath = isAuthCallbackRoute ? '/' : window.location.pathname;
       window.history.replaceState(null, '', cleanPath);
+      logAuthStage('callback_complete', { cleanPath, hasError: Boolean(resultError), recovery: isRecovery });
     } catch (err: any) {
+      logAuthStage('callback_exception', { pathname: window.location.pathname });
       resultError = err instanceof Error ? err : new Error(String(err));
     } finally {
       inFlightCallbackUrl = null;
